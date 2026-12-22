@@ -69,6 +69,25 @@ Cada evento genera un documento en MongoDB con un `correlation_id` único que pe
 
 ---
 
+## Modelo entidad-relación
+
+MongoDB: una sola colección.
+
+```mermaid
+erDiagram
+    logs {
+        ObjectId _id PK
+        string type "AUTH, TRANSACTION, SECURITY, ERROR, AUDIT o ACCESS"
+        string severity
+        string service
+        string correlation_id
+        string user_id
+        date timestamp
+        date expires_at "indice TTL"
+        object detail "cambia segun el tipo"
+    }
+```
+
 ## Requisitos del sistema
 
 Antes de clonar el proyecto, verifica que tienes instalado todo lo siguiente:
