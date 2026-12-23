@@ -18,7 +18,10 @@ services:
       start_period: 30s
 
   api:
-    build: .
+    build:
+      context: .
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}
     container_name: nexlog-api
     restart: unless-stopped
     ports:

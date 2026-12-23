@@ -5,9 +5,8 @@ from app.privacidad import ocultar
 from app.repositorio import insertar, insertar_lote
 from app.security import autorizar_servicio, require
 from app.database import get_collection
-from datetime import datetime
+from app.filtros import filtro_logs
 from bson import ObjectId
-from typing import Optional
 
 router = APIRouter()
 
@@ -108,31 +107,11 @@ async def crear_log(log: LogCreate, duenio: str | None = Depends(require("write"
 # ---------------------------------------------------------------------------
 @router.get("/logs", dependencies=[Depends(require("read"))])
 async def listar_logs(
-    type:           Optional[str]      = Query(None, description="Tipo de log: AUTH, TRANSACTION, SECURITY, ERROR, AUDIT, ACCESS"),
-    service:        Optional[str]      = Query(None, description="Microservicio que generó el evento"),
-    severity:       Optional[str]      = Query(None, description="Nivel de severidad: DEBUG, INFO, WARNING, ERROR, CRITICAL"),
-    from_date:      Optional[datetime] = Query(None, description="Filtrar logs desde esta fecha (ISO 8601)"),
-    to_date:        Optional[datetime] = Query(None, description="Filtrar logs hasta esta fecha (ISO 8601)"),
-    user_id:        Optional[str]      = Query(None, description="ID del usuario o microservicio"),
-    correlation_id: Optional[str]      = Query(None, description="ID de correlación para trazabilidad"),
-    limit:          int                = Query(20, ge=1, le=100, description="Documentos por página (máx 100)"),
-    skip:           int                = Query(0, ge=0,         description="Documentos a saltar para paginación"),
+    query: dict = Depends(filtro_logs),
+    limit: int  = Query(20, ge=1, le=100, description="Documentos por página (máx 100)"),
+    skip:  int  = Query(0, ge=0,         description="Documentos a saltar para paginación"),
 ):
     col = get_collection()
-    query: dict = {}
-
-    # Construir el filtro dinámicamente — solo se agrega si el param llegó
-    if type:           query["type"]           = type
-    if service:        query["service"]        = service
-    if severity:       query["severity"]       = severity
-    if user_id:        query["user_id"]        = user_id
-    if correlation_id: query["correlation_id"] = correlation_id
-
-    # Filtro de rango de fechas — ambos son opcionales e independientes
-    if from_date or to_date:
-        query["timestamp"] = {}
-        if from_date: query["timestamp"]["$gte"] = from_date
-        if to_date:   query["timestamp"]["$lte"] = to_date
 
     total = await col.count_documents(query)
     cursor = col.find(query).sort("timestamp", -1).skip(skip).limit(limit)

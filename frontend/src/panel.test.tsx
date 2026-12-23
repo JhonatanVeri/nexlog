@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, test, vi } from 'vitest'
 import { fecha, limiteDelDia } from './api'
 import App from './App'
+import Barrera from './Barrera'
+import Campana from './Campana'
 import Explorador from './pages/Explorador'
 
 const responder = (cuerpo: unknown, status = 200) =>
@@ -10,6 +12,7 @@ const responder = (cuerpo: unknown, status = 200) =>
 afterEach(() => {
   cleanup()
   sessionStorage.clear()
+  location.hash = ''
   vi.unstubAllGlobals()
 })
 
@@ -57,4 +60,35 @@ test('el botón cambia entre modo claro y oscuro y recuerda la elección', () =>
   fireEvent.click(screen.getByRole('button', { name: 'Cambiar a modo claro' }))
   expect(document.documentElement.dataset.tema).toBe('claro')
   localStorage.clear()
+})
+
+test('los filtros quedan en la URL y se recuperan de ella', async () => {
+  vi.stubGlobal('fetch', responder({ total: 0, data: [] }))
+  location.hash = '#/logs?type=ERROR&service=pagos-service'
+  render(<Explorador />)
+  expect((screen.getByLabelText('Tipo') as HTMLSelectElement).value).toBe('ERROR')
+  fireEvent.change(screen.getByLabelText('Usuario'), { target: { value: 'usr_1' } })
+  await waitFor(() => expect(location.hash).toBe('#/logs?type=ERROR&service=pagos-service&user_id=usr_1'))
+})
+
+test('la campana cuenta las alertas y avisa solo las que aparecen después', async () => {
+  const alerta = (sujeto: string) => ({ regla: 'errores_servicio', sujeto, total: 30, umbral: 20, ultimo: '2026-12-01T10:00:00' })
+  let alertas = [alerta('a-service')]
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({ alertas }))))
+  render(<Campana cada={20} />)
+  await screen.findByRole('button', { name: 'Notificaciones: 1 alertas' })
+  expect(screen.queryByText(/Alerta nueva/)).toBeNull()
+  alertas = [alerta('a-service'), alerta('b-service')]
+  expect(await screen.findByText('Alerta nueva: b-service')).toBeTruthy()
+  expect(screen.queryByText('Alerta nueva: a-service')).toBeNull()
+})
+
+test('una pantalla que falla ofrece recargar', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const Rota = () => {
+    throw new Error('rota')
+  }
+  render(<Barrera><Rota /></Barrera>)
+  expect(screen.getByRole('button', { name: 'Recargar' })).toBeTruthy()
+  vi.restoreAllMocks()
 })

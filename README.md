@@ -21,6 +21,8 @@ Registra los eventos de cada operación financiera (planteado sobre el caso de *
 |---|---|
 | ![Traza](docs/panel/traza.png) | ![Explorador](docs/panel/explorador.png) |
 
+**En el panel:** modo claro y oscuro, barra lateral plegable, campana que avisa las alertas nuevas, resumen que se actualiza solo, búsquedas que quedan en la URL, exportación a CSV y una pantalla de estado del sistema. Las respuestas llevan cabeceras de seguridad, incluida una política de contenido.
+
 ## Arranque
 
 Solo necesitas Docker.
@@ -47,6 +49,8 @@ Todas las rutas bajo `/api/v1` exigen la cabecera `X-API-Key`. La clave de admin
 | `GET /logs/{id}` | lectura | Un evento |
 | `GET /logs/traza/{correlation_id}` | lectura | La operación completa |
 | `GET /stats?days=30` | lectura | Totales para el panel |
+| `GET /logs/exportar` | lectura | CSV con los filtros del listado (hasta 10.000) |
+| `GET /sistema` | lectura | Estado de la API, la base y cada microservicio |
 | `GET /alertas?minutes=1440` | lectura | Alertas activas |
 | `GET /auditoria/verificar` | lectura | Integridad de `AUDIT` y `TRANSACTION` |
 | `PUT /logs/{id}` | administración | Corrige un evento operativo |

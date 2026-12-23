@@ -7,7 +7,7 @@ const VENTANAS = [[60, 'Última hora'], [1440, 'Últimas 24 horas'], [10080, 'Ú
 
 export function Alertas() {
   const [minutos, setMinutos] = useState(1440)
-  const { datos, error } = useDatos(() => obtenerAlertas(minutos), String(minutos))
+  const { datos, error } = useDatos(() => obtenerAlertas(minutos), String(minutos), 30_000)
 
   return (
     <section className="tarjeta ancha">

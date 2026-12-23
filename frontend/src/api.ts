@@ -42,6 +42,14 @@ export interface Cadena {
   problema: string | null
 }
 
+export interface Sistema {
+  version: string | null
+  activo_desde: string
+  webhook: boolean
+  base: { latencia_ms: number; eventos: number; bytes: number }
+  servicios: { nombre: string; ultimo: string; eventos_24h: number; errores_24h: number }[]
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -57,14 +65,30 @@ export const claveGuardada = () => sessionStorage.getItem(ALMACEN)
 export const guardarClave = (clave: string) => sessionStorage.setItem(ALMACEN, clave)
 export const olvidarClave = () => sessionStorage.removeItem(ALMACEN)
 
-async function get<T>(ruta: string, clave = claveGuardada() ?? ''): Promise<T> {
+async function pedir(ruta: string, clave = claveGuardada() ?? '') {
   const res = await fetch(`/api/v1${ruta}`, { headers: { 'X-API-Key': clave } })
   if (!res.ok) {
     const cuerpo = await res.json().catch(() => null)
     throw new ApiError(res.status, typeof cuerpo?.detail === 'string' ? cuerpo.detail : `Error ${res.status}`)
   }
-  return res.json() as Promise<T>
+  return res
 }
+
+const get = <T>(ruta: string, clave?: string) => pedir(ruta, clave).then((res) => res.json() as Promise<T>)
+
+const consultar = (filtros: Record<string, string>, extra: Record<string, string> = {}) => {
+  const q = new URLSearchParams(extra)
+  for (const [campo, valor] of Object.entries(filtros)) if (valor) q.set(campo, valor)
+  return q
+}
+
+/** CSV con los eventos que cumplen los filtros; `total` puede superar lo exportado. */
+export async function exportarLogs(filtros: Record<string, string>) {
+  const res = await pedir(`/logs/exportar?${consultar(filtros)}`)
+  return { archivo: await res.blob(), total: Number(res.headers.get('X-Total')) }
+}
+
+export const obtenerSistema = () => get<Sistema>('/sistema')
 
 export const comprobarClave = (clave: string) => get('/logs?limit=1', clave)
 export const obtenerStats = (days: number) => get<Stats>(`/stats?days=${days}`)
@@ -73,8 +97,7 @@ export const verificarAuditoria = () => get<{ integra: boolean; cadenas: Cadena[
 export const obtenerTraza = (id: string) =>
   get<{ total_eventos: number; flujo: Log[] }>(`/logs/traza/${encodeURIComponent(id)}`)
 export const listarLogs = (filtros: Record<string, string>, skip: number, limit: number) => {
-  const q = new URLSearchParams({ skip: String(skip), limit: String(limit) })
-  for (const [campo, valor] of Object.entries(filtros)) if (valor) q.set(campo, valor)
+  const q = consultar(filtros, { skip: String(skip), limit: String(limit) })
   return get<{ total: number; data: Log[] }>(`/logs?${q}`)
 }
 

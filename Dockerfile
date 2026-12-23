@@ -14,6 +14,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 COPY --from=panel /panel/dist ./frontend/dist
+# Versión desplegada, visible en la pantalla "Sistema".
+ARG GIT_COMMIT=""
+ENV NEXLOG_COMMIT=$GIT_COMMIT
 EXPOSE 8000
 # Los servicios de hosting indican el puerto en PORT.
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

@@ -16,7 +16,7 @@ const corta = (dia: string) =>
 
 export default function Resumen() {
   const [days, setDays] = useState(30)
-  const { datos, error, cargando } = useDatos(() => obtenerStats(days), String(days))
+  const { datos, error, cargando } = useDatos(() => obtenerStats(days), String(days), 30_000)
 
   return (
     <>

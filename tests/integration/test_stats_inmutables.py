@@ -23,6 +23,8 @@ async def client(monkeypatch):
     monkeypatch.setattr("app.routes.logs.get_collection", lambda: coleccion)
     monkeypatch.setattr("app.routes.stats.get_collection", lambda: coleccion)
     monkeypatch.setattr("app.routes.vigilancia.get_collection", lambda: coleccion)
+    monkeypatch.setattr("app.routes.exportar.get_collection", lambda: coleccion)
+    monkeypatch.setattr("app.routes.sistema.get_collection", lambda: coleccion)
     monkeypatch.setattr("app.database.get_collection", lambda: coleccion)
     await crear_indices()
     client_col.append(coleccion)
@@ -104,3 +106,18 @@ async def test_alertas_y_aviso_una_sola_vez(client, monkeypatch):
         claves = await avisar(client_col[-1], "http://aviso", set(), 60)
         await avisar(client_col[-1], "http://aviso", claves, 60)
     assert len(enviados) == 1
+
+
+@pytest.mark.integration
+async def test_exportar_csv_y_estado_del_sistema(client):
+    lote = [_log("ERROR", "ERROR"), _log("ACCESS", servicio="api-gateway")]
+    await client.post("/api/v1/logs/batch", json={"logs": lote})
+
+    csv = await client.get("/api/v1/logs/exportar", params={"type": "ERROR"})
+    assert csv.headers["x-total"] == "1"
+    filas = csv.text.lstrip("\ufeff").splitlines()
+    assert filas[0].startswith("timestamp;type;") and len(filas) == 2 and "pagos-service" in filas[1]
+
+    estado = (await client.get("/api/v1/sistema")).json()
+    assert estado["base"]["eventos"] == 2 and estado["base"]["bytes"] > 0
+    assert {s["nombre"]: s["errores_24h"] for s in estado["servicios"]} == {"pagos-service": 1, "api-gateway": 0}

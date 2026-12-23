@@ -7,8 +7,11 @@ from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 from app.alertas import vigilar
+from app.cabeceras import cabeceras_de_seguridad
 from app.database import client, crear_indices, get_collection
+from app.routes.exportar import router as exportar_router
 from app.routes.logs import router
+from app.routes.sistema import router as sistema_router
 from app.routes.stats import router as stats_router
 from app.routes.vigilancia import router as vigilancia_router
 
@@ -39,10 +42,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.middleware("http")(cabeceras_de_seguridad)
+
 # Todos los endpoints bajo /api/v1
+# Exportar va antes: si no, /logs/{log_id} tomaría "exportar" como un ID.
+app.include_router(exportar_router, prefix="/api/v1")
 app.include_router(router, prefix="/api/v1")
 app.include_router(stats_router, prefix="/api/v1")
 app.include_router(vigilancia_router, prefix="/api/v1")
+app.include_router(sistema_router, prefix="/api/v1")
 
 
 @app.get("/health")

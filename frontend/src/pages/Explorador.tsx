@@ -1,27 +1,51 @@
 import { Fragment, useState } from 'react'
-import { formatoFecha, limiteDelDia, listarLogs, SEVERIDADES, TIPOS } from '../api'
+import { exportarLogs, formatoFecha, limiteDelDia, listarLogs, SEVERIDADES, TIPOS } from '../api'
 import { useDatos } from '../useDatos'
+import { reemplazarConsulta, useHash } from '../useHash'
 import { Encabezado, Nivel, Tipo } from '../ui'
 
 const POR_PAGINA = 20
+const MAXIMO_CSV = 10_000
 const VACIO = { type: '', severity: '', service: '', user_id: '', correlation_id: '', desde: '', hasta: '' }
 
 export default function Explorador() {
-  const [filtros, setFiltros] = useState(VACIO)
-  const [pagina, setPagina] = useState(0)
+  // Los filtros viven en la URL: una búsqueda se puede recargar o compartir.
+  const q = new URLSearchParams(useHash().consulta)
+  const filtros = Object.fromEntries(Object.keys(VACIO).map((c) => [c, q.get(c) ?? ''])) as typeof VACIO
+  const pagina = Math.max(0, (Number(q.get('pagina')) || 1) - 1)
+  const [aviso, setAviso] = useState('')
   const [abierto, setAbierto] = useState('')
   const { datos, error, cargando } = useDatos(
     () => {
-      const { desde, hasta, ...resto } = filtros
-      const consulta = { ...resto, from_date: limiteDelDia(desde), to_date: limiteDelDia(hasta, true) }
-      return listarLogs(consulta, pagina * POR_PAGINA, POR_PAGINA)
+      return listarLogs(paraLaApi(filtros), pagina * POR_PAGINA, POR_PAGINA)
     },
     JSON.stringify([filtros, pagina]),
   )
 
-  function filtrar(campo: keyof typeof VACIO, valor: string) {
-    setFiltros({ ...filtros, [campo]: valor })
-    setPagina(0)
+  function escribir(nuevos: typeof VACIO, nuevaPagina = 0) {
+    const consulta = new URLSearchParams(Object.entries(nuevos).filter(([, v]) => v))
+    if (nuevaPagina > 0) consulta.set('pagina', String(nuevaPagina + 1))
+    setAviso('')
+    reemplazarConsulta('logs', consulta)
+  }
+  const filtrar = (campo: keyof typeof VACIO, valor: string) => escribir({ ...filtros, [campo]: valor })
+  const setPagina = (n: number) => escribir(filtros, n)
+
+  async function exportar() {
+    setAviso('Preparando el archivo…')
+    try {
+      const { archivo, total } = await exportarLogs(paraLaApi(filtros))
+      const enlace = document.createElement('a')
+      enlace.href = URL.createObjectURL(archivo)
+      enlace.download = 'nexlog.csv'
+      enlace.click()
+      URL.revokeObjectURL(enlace.href)
+      setAviso(total > MAXIMO_CSV
+        ? `Se exportaron los ${MAXIMO_CSV.toLocaleString('es-CO')} más recientes de ${total.toLocaleString('es-CO')}. Acota los filtros para el resto.`
+        : '')
+    } catch (e) {
+      setAviso(`No se pudo exportar: ${(e as Error).message}`)
+    }
   }
 
   const paginas = Math.max(1, Math.ceil((datos?.total ?? 0) / POR_PAGINA))
@@ -29,7 +53,10 @@ export default function Explorador() {
   return (
     <>
       <Encabezado titulo="Explorador" texto="Busca y filtra cada evento registrado.">
-        <button onClick={() => { setFiltros(VACIO); setPagina(0) }}>Limpiar filtros</button>
+        <div className="acciones">
+          <button onClick={() => escribir(VACIO)}>Limpiar filtros</button>
+          <button className="principal" onClick={exportar} disabled={!datos?.total}>Exportar CSV</button>
+        </div>
       </Encabezado>
       <div className="tarjeta filtros">
         <Selector nombre="Tipo" valor={filtros.type} opciones={TIPOS} alElegir={(v) => filtrar('type', v)} />
@@ -55,6 +82,7 @@ export default function Explorador() {
           <input type="date" value={filtros.hasta} onChange={(e) => filtrar('hasta', e.target.value)} />
         </label>
       </div>
+      {aviso && <p className="vacio" role="status">{aviso}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {datos && (
         <div className="tarjeta desplazable tabla" style={{ opacity: cargando ? 0.6 : 1 }}>
@@ -95,6 +123,10 @@ export default function Explorador() {
       </div>
     </>
   )
+}
+
+function paraLaApi({ desde, hasta, ...resto }: typeof VACIO) {
+  return { ...resto, from_date: limiteDelDia(desde), to_date: limiteDelDia(hasta, true) }
 }
 
 function Selector({ nombre, valor, opciones, alElegir }: {

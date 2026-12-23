@@ -10,6 +10,9 @@ const TRAZOS = {
   pulso: 'M3 12h4l3-8 4 16 3-8h4',
   sol: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0-6v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
   luna: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z',
+  sistema: 'M4 4h16v6H4V4Zm0 10h16v6H4v-6Zm3-7h.01M7 17h.01',
+  campana: 'M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7m4 11a2 2 0 0 0 4 0',
+  barra: 'M4 4h16v16H4V4Zm5 0v16',
   porcentaje: 'M19 5 5 19M7 7.500a.5.5 0 1 0 0-.01M17 17a.5.5 0 1 0 0-.01',
 } as const
 
