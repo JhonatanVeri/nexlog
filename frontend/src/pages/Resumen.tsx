@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { obtenerStats, type Par } from '../api'
 import { useDatos } from '../useDatos'
+import { Alertas, Integridad } from '../Vigilancia'
 
 const eje = { stroke: 'var(--texto-2)', fontSize: 12, tickLine: false }
 const globo = { background: 'var(--superficie)', border: '1px solid var(--borde)', color: 'var(--texto)' }
@@ -27,6 +28,7 @@ export default function Resumen() {
           </select>
         </label>
       </div>
+      <Alertas />
       {error && <p className="error" role="alert">{error}</p>}
       {cargando && !datos && <p>Cargando…</p>}
       {datos && datos.total === 0 && <p>No hay eventos en este periodo.</p>}
@@ -70,6 +72,7 @@ export default function Resumen() {
           </div>
         </div>
       )}
+      <Integridad />
     </>
   )
 }

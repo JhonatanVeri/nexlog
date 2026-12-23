@@ -1,16 +1,20 @@
 import { Fragment, useState } from 'react'
-import { formatoFecha, listarLogs, SEVERIDADES, TIPOS } from '../api'
+import { formatoFecha, limiteDelDia, listarLogs, SEVERIDADES, TIPOS } from '../api'
 import { useDatos } from '../useDatos'
 
 const POR_PAGINA = 20
-const VACIO = { type: '', severity: '', service: '', user_id: '' }
+const VACIO = { type: '', severity: '', service: '', user_id: '', correlation_id: '', desde: '', hasta: '' }
 
 export default function Explorador() {
   const [filtros, setFiltros] = useState(VACIO)
   const [pagina, setPagina] = useState(0)
   const [abierto, setAbierto] = useState('')
   const { datos, error, cargando } = useDatos(
-    () => listarLogs(filtros, pagina * POR_PAGINA, POR_PAGINA),
+    () => {
+      const { desde, hasta, ...resto } = filtros
+      const consulta = { ...resto, from_date: limiteDelDia(desde), to_date: limiteDelDia(hasta, true) }
+      return listarLogs(consulta, pagina * POR_PAGINA, POR_PAGINA)
+    },
     JSON.stringify([filtros, pagina]),
   )
 
@@ -34,6 +38,18 @@ export default function Explorador() {
         <label>
           Usuario
           <input value={filtros.user_id} onChange={(e) => filtrar('user_id', e.target.value.trim())} />
+        </label>
+        <label>
+          correlation_id
+          <input value={filtros.correlation_id} onChange={(e) => filtrar('correlation_id', e.target.value.trim())} />
+        </label>
+        <label>
+          Desde
+          <input type="date" value={filtros.desde} onChange={(e) => filtrar('desde', e.target.value)} />
+        </label>
+        <label>
+          Hasta
+          <input type="date" value={filtros.hasta} onChange={(e) => filtrar('hasta', e.target.value)} />
         </label>
       </div>
       {error && <p className="error" role="alert">{error}</p>}

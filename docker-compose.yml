@@ -26,7 +26,10 @@ services:
     environment:
       MONGO_URL: mongodb://nexlog:${MONGO_PASSWORD}@mongodb:27017/?authSource=admin
       DB_NAME: fintech_logs
-      NEXLOG_WRITE_KEY: ${NEXLOG_WRITE_KEY:?copia .env.example a .env}
+      NEXLOG_WRITE_KEY: ${NEXLOG_WRITE_KEY:-}
+      NEXLOG_SERVICE_KEYS: ${NEXLOG_SERVICE_KEYS:-}
+      NEXLOG_CHAIN_KEY: ${NEXLOG_CHAIN_KEY:?copia .env.example a .env}
+      NEXLOG_ALERT_WEBHOOK: ${NEXLOG_ALERT_WEBHOOK:-}
       NEXLOG_READ_KEY: ${NEXLOG_READ_KEY:?copia .env.example a .env}
       NEXLOG_ADMIN_KEY: ${NEXLOG_ADMIN_KEY:?copia .env.example a .env}
     depends_on:

@@ -7,9 +7,12 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from motor.motor_asyncio import AsyncIOMotorClient
 
+from app.alertas import avisar
+from app.database import crear_indices
 from app.main import app
 
 ADMIN = {"X-API-Key": "clave-admin"}
+client_col: list = []
 
 
 @pytest_asyncio.fixture(loop_scope="function")
@@ -19,6 +22,10 @@ async def client(monkeypatch):
     await coleccion.drop()
     monkeypatch.setattr("app.routes.logs.get_collection", lambda: coleccion)
     monkeypatch.setattr("app.routes.stats.get_collection", lambda: coleccion)
+    monkeypatch.setattr("app.routes.vigilancia.get_collection", lambda: coleccion)
+    monkeypatch.setattr("app.database.get_collection", lambda: coleccion)
+    await crear_indices()
+    client_col.append(coleccion)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=ADMIN) as ac:
         yield ac
     await mongo.drop_database("nexlog_test_api")
@@ -50,3 +57,50 @@ async def test_lote_estadisticas_e_inmutabilidad(client):
     assert (await client.delete(f"/api/v1/logs/{audit['_id']}")).status_code == 403
     assert (await client.delete(f"/api/v1/logs/{error['_id']}")).status_code == 204
     assert (await client.get("/api/v1/logs")).json()["total"] == 2
+
+
+@pytest.mark.integration
+async def test_cadena_detecta_alteraciones_en_la_base(client):
+    coleccion = client_col[-1]
+    for n in range(4):
+        cuerpo = {**_log("AUDIT"), "detail": {"cambio": n, "valor": 1.5, "texto": "límite ñ"}}
+        assert (await client.post("/api/v1/logs", json=cuerpo)).status_code == 201
+    lote = [_log("TRANSACTION"), _log("ACCESS"), _log("TRANSACTION")]
+    assert (await client.post("/api/v1/logs/batch", json={"logs": lote})).json() == {"insertados": 3}
+
+    async def estado(tipo):
+        cadenas = (await client.get("/api/v1/auditoria/verificar")).json()["cadenas"]
+        return next(c for c in cadenas if c["tipo"] == tipo)
+
+    assert (await estado("AUDIT"))["revisados"] == 4 and (await estado("AUDIT"))["integra"]
+    assert (await estado("TRANSACTION"))["revisados"] == 2
+
+    await coleccion.update_one({"type": "AUDIT", "seq": 2}, {"$set": {"detail.cambio": 99}})
+    assert "alterado" in (await estado("AUDIT"))["problema"]
+    await coleccion.delete_one({"type": "AUDIT", "seq": 2})
+    assert "Falta" in (await estado("AUDIT"))["problema"]
+    assert (await estado("TRANSACTION"))["integra"]
+
+
+@pytest.mark.integration
+async def test_alertas_y_aviso_una_sola_vez(client, monkeypatch):
+    lote = [_log("SECURITY", "CRITICAL", "fraude-service") for _ in range(5)]
+    await client.post("/api/v1/logs/batch", json={"logs": lote})
+    activas = (await client.get("/api/v1/alertas")).json()["alertas"]
+    assert [(a["regla"], a["sujeto"], a["total"]) for a in activas] == [("seguridad_usuario", "usr_it", 5)]
+
+    enviados = []
+
+    class Respuesta:
+        def raise_for_status(self):
+            pass
+
+    async def post(self, url, json):
+        enviados.append(json)
+        return Respuesta()
+
+    with monkeypatch.context() as m:
+        m.setattr("app.alertas.httpx.AsyncClient.post", post)
+        claves = await avisar(client_col[-1], "http://aviso", set(), 60)
+        await avisar(client_col[-1], "http://aviso", claves, 60)
+    assert len(enviados) == 1

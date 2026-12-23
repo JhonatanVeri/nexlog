@@ -2,7 +2,7 @@ name: NexLog CI Pipeline
 
 on:
   push:
-    branches: [main, develop, mejoras]
+    branches: [main, develop, 'mejoras*']
   pull_request:
     branches: [main]
 
@@ -58,6 +58,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm test
       - run: npm run build
 
   build:

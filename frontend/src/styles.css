@@ -53,5 +53,8 @@ pre { margin: 8px 0 0; font-size: 12px; white-space: pre-wrap; }
 .linea li { margin-bottom: 10px; }
 .linea li > div { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .tiempo { color: var(--texto-2); font-variant-numeric: tabular-nums; min-width: 70px; }
+.alertas { list-style: none; margin: 0; padding: 0; }
+.alertas li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 4px 0; }
+.filtros h2 { margin: 0 auto 0 0; }
 .acceso { max-width: 320px; margin: 15vh auto; display: flex; flex-direction: column; gap: 12px; }
 .error { color: var(--serie-2); }

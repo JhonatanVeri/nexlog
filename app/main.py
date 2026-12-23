@@ -1,12 +1,16 @@
+import asyncio
 import logging
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
-from app.database import client, crear_indices
+from app.alertas import vigilar
+from app.database import client, crear_indices, get_collection
 from app.routes.logs import router
 from app.routes.stats import router as stats_router
+from app.routes.vigilancia import router as vigilancia_router
 
 logger = logging.getLogger("nexlog")
 
@@ -19,7 +23,11 @@ async def lifespan(app: FastAPI):
     - Al cerrar: nada que limpiar (Motor cierra la conexión automáticamente).
     """
     await crear_indices()
+    webhook = os.getenv("NEXLOG_ALERT_WEBHOOK")
+    tarea = asyncio.create_task(vigilar(get_collection(), webhook)) if webhook else None
     yield
+    if tarea:
+        tarea.cancel()
 
 app = FastAPI(
     title="NexLog API",
@@ -34,6 +42,7 @@ app = FastAPI(
 # Todos los endpoints bajo /api/v1
 app.include_router(router, prefix="/api/v1")
 app.include_router(stats_router, prefix="/api/v1")
+app.include_router(vigilancia_router, prefix="/api/v1")
 
 
 @app.get("/health")

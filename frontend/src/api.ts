@@ -26,6 +26,22 @@ export interface Stats {
   por_dia: { dia: string; total: number; errores: number }[]
 }
 
+export interface Alerta {
+  regla: 'seguridad_usuario' | 'errores_servicio'
+  sujeto: string
+  total: number
+  umbral: number
+  ultimo: string
+}
+
+export interface Cadena {
+  tipo: string
+  integra: boolean
+  revisados: number
+  sin_sello: number
+  problema: string | null
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -52,6 +68,8 @@ async function get<T>(ruta: string, clave = claveGuardada() ?? ''): Promise<T> {
 
 export const comprobarClave = (clave: string) => get('/logs?limit=1', clave)
 export const obtenerStats = (days: number) => get<Stats>(`/stats?days=${days}`)
+export const obtenerAlertas = (minutes: number) => get<{ alertas: Alerta[] }>(`/alertas?minutes=${minutes}`)
+export const verificarAuditoria = () => get<{ integra: boolean; cadenas: Cadena[] }>('/auditoria/verificar')
 export const obtenerTraza = (id: string) =>
   get<{ total_eventos: number; flujo: Log[] }>(`/logs/traza/${encodeURIComponent(id)}`)
 export const listarLogs = (filtros: Record<string, string>, skip: number, limit: number) => {
@@ -59,6 +77,10 @@ export const listarLogs = (filtros: Record<string, string>, skip: number, limit:
   for (const [campo, valor] of Object.entries(filtros)) if (valor) q.set(campo, valor)
   return get<{ total: number; data: Log[] }>(`/logs?${q}`)
 }
+
+/** Convierte un día elegido en la zona local al instante UTC de su inicio o su fin. */
+export const limiteDelDia = (dia: string, fin = false) =>
+  dia ? new Date(`${dia}T${fin ? '23:59:59.999' : '00:00:00'}`).toISOString() : ''
 
 // MongoDB devuelve las fechas en UTC pero sin sufijo de zona.
 export const fecha = (iso: string) => new Date(/(Z|[+-]\d\d:\d\d)$/.test(iso) ? iso : `${iso}Z`)

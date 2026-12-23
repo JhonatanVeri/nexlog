@@ -44,4 +44,11 @@ async def crear_indices():
         name="idx_type_timestamp",
     )
 
+    await col.create_index(
+        [("type", 1), ("seq", 1)],
+        name="idx_cadena",
+        unique=True,
+        partialFilterExpression={"seq": {"$exists": True}},
+    )
+
     print("✅ Índices creados correctamente")

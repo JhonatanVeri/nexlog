@@ -1,9 +1,11 @@
 # app/routes/logs.py
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from app.models import INMUTABLES, RETENTION, LogBatch, LogCreate, LogResponse, LogUpdate
-from app.security import require
+from app.models import INMUTABLES, LogBatch, LogCreate, LogResponse, LogUpdate
+from app.privacidad import ocultar
+from app.repositorio import insertar, insertar_lote
+from app.security import autorizar_servicio, require
 from app.database import get_collection
-from datetime import datetime, timezone
+from datetime import datetime
 from bson import ObjectId
 from typing import Optional
 
@@ -46,20 +48,6 @@ def parse_object_id(log_id: str) -> ObjectId:
 # Es el endpoint más valioso para el negocio — une todos los eventos de una
 # misma transacción vía correlation_id.
 # ---------------------------------------------------------------------------
-def documento_de(log: LogCreate, ahora: datetime) -> dict:
-    """Arma el documento a guardar; la fecha y la retención las pone el servidor, no el cliente."""
-    return {
-        "type": log.type,
-        "severity": log.severity,
-        "timestamp": ahora,
-        "service": log.service,
-        "correlation_id": log.correlation_id,
-        "user_id": log.user_id,
-        "expires_at": ahora + RETENTION[log.type],
-        "detail": log.detail,
-    }
-
-
 async def rechazar(col, object_id: ObjectId, log_id: str):
     """Explica por qué no se pudo cambiar un log: no existe (404) o es inmutable (403)."""
     if await col.find_one({"_id": object_id}):
@@ -70,14 +58,11 @@ async def rechazar(col, object_id: ObjectId, log_id: str):
     raise HTTPException(status_code=404, detail=f"Log {log_id} no encontrado")
 
 
-@router.post("/logs/batch", status_code=201, dependencies=[Depends(require("write"))])
-async def crear_lote(lote: LogBatch):
-    """Registra hasta 1000 eventos en una sola operación. Si uno no es válido, no se guarda ninguno."""
-    ahora = datetime.now(timezone.utc)
-    resultado = await get_collection().insert_many(
-        [documento_de(log, ahora) for log in lote.logs], ordered=False
-    )
-    return {"insertados": len(resultado.inserted_ids)}
+@router.post("/logs/batch", status_code=201)
+async def crear_lote(lote: LogBatch, duenio: str | None = Depends(require("write"))):
+    """Registra hasta 1000 eventos. Si uno no es válido, no se guarda ninguno."""
+    autorizar_servicio(duenio, (log.service for log in lote.logs))
+    return {"insertados": await insertar_lote(get_collection(), lote.logs)}
 
 
 @router.get("/logs/traza/{correlation_id}", dependencies=[Depends(require("read"))])
@@ -106,12 +91,11 @@ async def obtener_traza(correlation_id: str):
 # Crea un nuevo log. Calcula timestamp y expires_at internamente.
 # El cliente NUNCA envía esos campos — la API los gestiona.
 # ---------------------------------------------------------------------------
-@router.post("/logs", response_model=LogResponse, status_code=201, dependencies=[Depends(require("write"))])
-async def crear_log(log: LogCreate):
+@router.post("/logs", response_model=LogResponse, status_code=201)
+async def crear_log(log: LogCreate, duenio: str | None = Depends(require("write"))):
+    autorizar_servicio(duenio, [log.service])
     col = get_collection()
-    documento = documento_de(log, datetime.now(timezone.utc))
-
-    resultado = await col.insert_one(documento)
+    resultado = await insertar(col, log)
     creado = await col.find_one({"_id": resultado.inserted_id})
     return LogResponse(**serialize_log(creado))
 
@@ -191,6 +175,9 @@ async def actualizar_log(log_id: str, update: LogUpdate):
 
     # Solo actualizar los campos que llegaron con valor (excluir None)
     campos = {k: v for k, v in update.model_dump().items() if v is not None}
+    if "detail" in campos:
+        campos["detail"] = ocultar(campos["detail"])
+
     if not campos:
         raise HTTPException(
             status_code=400,

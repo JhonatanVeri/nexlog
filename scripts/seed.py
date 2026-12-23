@@ -1,11 +1,16 @@
 import os
 import random
+import sys
 import uuid
 from datetime import datetime, timedelta, timezone
 
 from faker import Faker
 from pymongo import ASCENDING, DESCENDING, InsertOne, MongoClient
 from pymongo.errors import BulkWriteError
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from app.cadena import sellar  # noqa: E402
+from app.models import INMUTABLES  # noqa: E402
 
 # ─── CONFIGURACIÓN (misma convención que app/database.py y docker-compose) ───
 MONGO_URL = os.getenv("MONGO_URL", "mongodb://localhost:27017")
@@ -292,8 +297,38 @@ def generar_documentos() -> list:
             doc = base_log(tipo, severidad, servicio, corr_id)
             doc["detail"] = cfg["detalle_fn"]()
             docs.append(doc)
+    docs += incidentes_recientes()
     random.shuffle(docs)
     return docs
+
+
+def incidentes_recientes() -> list:
+    """Un usuario bajo ataque y un servicio fallando en la última hora, para que haya alertas."""
+    docs = []
+    for cantidad, tipo, severidad, servicio, detalle in [
+        (8, "SECURITY", "CRITICAL", "fraude-service", detalle_security),
+        (30, "ERROR", "ERROR", "gateway-pse", detalle_error),
+    ]:
+        usuario = "usr_demo_atacado" if tipo == "SECURITY" else "usr_demo_pse"
+        for _ in range(cantidad):
+            doc = base_log(tipo, severidad, servicio, nuevo_correlation_id())
+            doc["timestamp"] = datetime.now(timezone.utc) - timedelta(minutes=random.randint(1, 55))
+            doc.update(user_id=usuario, expires_at=doc["timestamp"] + RETENTION[tipo], detail=detalle())
+            docs.append(doc)
+    return docs
+
+
+def sellar_inmutables(coleccion, documentos: list) -> list:
+    """Encadena los AUDIT y TRANSACTION en orden cronológico."""
+    ultimos = {t: coleccion.find_one({"type": t, "seq": {"$exists": True}}, sort=[("seq", -1)]) for t in INMUTABLES}
+    listos = []
+    for doc in sorted(documentos, key=lambda d: d["timestamp"]):
+        doc["timestamp"] = doc["timestamp"].replace(microsecond=doc["timestamp"].microsecond // 1000 * 1000)
+        doc["expires_at"] = doc["timestamp"] + RETENTION[doc["type"]]
+        if doc["type"] in INMUTABLES:
+            doc = ultimos[doc["type"]] = sellar(doc, ultimos[doc["type"]])
+        listos.append(doc)
+    return listos
 
 
 def insertar_en_lotes(coleccion, documentos: list):
@@ -347,6 +382,10 @@ def main():
     db  = client[DB_NAME]
     col = db[COL_NAME]
 
+    if "--reiniciar" in sys.argv:
+        col.drop()
+        print("  Colección vaciada (--reiniciar).")
+
     existentes = col.count_documents({})
     if existentes > 0:
         respuesta = input(f"  La colección ya tiene {existentes} documentos. ¿Agregar más? [s/N]: ")
@@ -359,9 +398,11 @@ def main():
     print(f"   ✓ {len(documentos)} documentos generados en memoria\n")
 
     print(f"💾 Insertando en lotes de {BATCH_SIZE}:")
-    total = insertar_en_lotes(col, documentos)
+    total = insertar_en_lotes(col, sellar_inmutables(col, documentos))
 
     crear_indices(col)
+    col.create_index([("type", ASCENDING), ("seq", ASCENDING)], name="idx_cadena", unique=True,
+                     partialFilterExpression={"seq": {"$exists": True}})
 
     print("\n📊 Resumen por tipo de log:")
     for tipo in TIPO_CONFIG:

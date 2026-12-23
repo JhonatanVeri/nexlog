@@ -1,0 +1,18 @@
+# Demo en Render (plan gratuito) con la base en MongoDB Atlas. Ver docs/DEMO.md.
+services:
+  - type: web
+    name: nexlog-demo
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: MONGO_URL
+        sync: false
+      - key: DB_NAME
+        value: nexlog_demo
+      - key: NEXLOG_READ_KEY
+        sync: false
+      - key: NEXLOG_ADMIN_KEY
+        generateValue: true
+      - key: NEXLOG_CHAIN_KEY
+        sync: false

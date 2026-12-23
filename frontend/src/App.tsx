@@ -1,8 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { claveGuardada, comprobarClave, guardarClave, olvidarClave } from './api'
 import Explorador from './pages/Explorador'
-import Resumen from './pages/Resumen'
 import Traza from './pages/Traza'
+
+// Las gráficas pesan casi todo el panel: se descargan solo al abrir el resumen.
+const Resumen = lazy(() => import('./pages/Resumen'))
 
 // Rutas con hash (#/resumen): funcionan sin configurar nada en el servidor.
 function useRuta() {
@@ -47,7 +49,9 @@ export default function App() {
         </button>
       </header>
       <main>
-        {seccion === 'logs' ? <Explorador /> : seccion === 'traza' ? <Traza id={parametro} /> : <Resumen />}
+        <Suspense fallback={<p>Cargando…</p>}>
+          {seccion === 'logs' ? <Explorador /> : seccion === 'traza' ? <Traza id={parametro} /> : <Resumen />}
+        </Suspense>
       </main>
     </>
   )

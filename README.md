@@ -12,7 +12,10 @@ Registra los eventos de cada operación financiera (planteado sobre el caso de *
 - **Trazabilidad:** todos los eventos con el mismo `correlation_id`, en orden y en una línea de tiempo.
 - **Panel web:** totales, evolución diaria, errores por servicio y explorador con filtros.
 - **Retención automática** con índices TTL, según el tipo de evento.
-- **Seguridad:** claves de API por permiso, registros `AUDIT` y `TRANSACTION` inalterables por API y MongoDB con usuario y contraseña, sin puerto publicado.
+- **Alertas:** usuarios que acumulan eventos de seguridad y servicios que acumulan errores, en el panel y opcionalmente por webhook (Slack o Discord).
+- **Privacidad:** contraseñas, cuentas, celulares, documentos y correos de `detail` se ocultan antes de guardarse.
+- **Auditoría verificable:** `AUDIT` y `TRANSACTION` van encadenados con HMAC; alterar o borrar uno en la base se detecta.
+- **Acceso:** claves de API por permiso y por microservicio; MongoDB con usuario y contraseña, sin puerto publicado.
 
 | Traza de una operación | Explorador |
 |---|---|
@@ -23,7 +26,7 @@ Registra los eventos de cada operación financiera (planteado sobre el caso de *
 Solo necesitas Docker.
 
 ```bash
-cp .env.example .env              # y cambia los cuatro valores
+cp .env.example .env              # y cambia los valores
 docker compose up -d --build
 docker compose exec api python scripts/seed.py
 ```
@@ -44,8 +47,16 @@ Todas las rutas bajo `/api/v1` exigen la cabecera `X-API-Key`. La clave de admin
 | `GET /logs/{id}` | lectura | Un evento |
 | `GET /logs/traza/{correlation_id}` | lectura | La operación completa |
 | `GET /stats?days=30` | lectura | Totales para el panel |
+| `GET /alertas?minutes=1440` | lectura | Alertas activas |
+| `GET /auditoria/verificar` | lectura | Integridad de `AUDIT` y `TRANSACTION` |
 | `PUT /logs/{id}` | administración | Corrige un evento operativo |
 | `DELETE /logs/{id}` | administración | Borra un evento operativo |
+
+**Claves por servicio:** con `NEXLOG_SERVICE_KEYS="pagos-service:...,auth-service:..."` cada microservicio solo puede registrar eventos a su nombre. La clave de escritura compartida es opcional.
+
+**Alertas:** por defecto, 5 eventos `SECURITY` de un usuario o 20 errores de un servicio dentro de la ventana (`NEXLOG_ALERT_SECURITY`, `NEXLOG_ALERT_ERRORS`). Con `NEXLOG_ALERT_WEBHOOK` se envían solas cada vez que aparece una nueva.
+
+**Límites de la cadena de sellos:** detecta cambios y huecos intermedios, pero no que se borren los eventos más antiguos o los más recientes; para eso habría que guardar el último sello fuera de la base. Quien tenga `NEXLOG_CHAIN_KEY` puede rehacerla.
 
 `GET /health` no pide clave y responde 503 si la base de datos no está disponible.
 
@@ -104,9 +115,10 @@ En un portátil, con todo en Docker y 9.000 eventos de partida. Son pruebas cort
 
 | Prueba | Resultado |
 |---|---|
-| k6, mezcla de lecturas y escrituras, 85 usuarios virtuales, 1 min 30 s | 106 peticiones/s, p95 de 39 ms, 0,4 % de peticiones fallidas |
-| Ingesta uno a uno, un cliente en serie (1.000 eventos) | 84 eventos/s |
-| Ingesta en lotes de 500 (50.000 eventos) | cerca de 15.000 eventos/s |
+| k6, mezcla de lecturas y escrituras, 85 usuarios virtuales, 1 min 30 s | 105 peticiones/s, p95 de 79 ms, 0,5 % de peticiones fallidas |
+| Ingesta uno a uno, un cliente en serie | 85 eventos/s (71 con sello) |
+| Ingesta en lotes de 500 (50.000 eventos `ACCESS`) | cerca de 14.000 eventos/s |
+| Ingesta en lotes de 500 (50.000 `TRANSACTION`, con sello) | cerca de 10.000 eventos/s |
 
 Se reproduce con `./run_load_test.sh`.
 
@@ -119,6 +131,10 @@ pytest tests/integration           # con MongoDB sin contraseña en localhost:27
 cd frontend && npm ci && npm run dev   # panel con recarga; usa la API de localhost:8000
 ```
 
+## Demo
+
+Para publicarla gratis en Render y MongoDB Atlas, sigue [docs/DEMO.md](docs/DEMO.md).
+
 ## Equipo y mis aportes
 
 NexLog nació como trabajo en equipo ([repositorio original](https://github.com/suleysuarez/nexlog)):
@@ -130,7 +146,7 @@ NexLog nació como trabajo en equipo ([repositorio original](https://github.com/
 | Suley Suarez | DevOps: Docker, GitHub Actions y k6 |
 | Jhonatan Vera | QA y documentación: pruebas, diagramas y README |
 
-**Mejoras que añadí después, en este repositorio** (Jhonatan Vera): autenticación por claves, registros inalterables, `/health` fiable, MongoDB protegido, carga por lotes, estadísticas, el panel web en React y la medición de rendimiento.
+**Mejoras que añadí después, en este repositorio** (Jhonatan Vera): autenticación por claves, registros inalterables, `/health` fiable, MongoDB protegido, claves por microservicio, carga por lotes, estadísticas, alertas, ocultamiento de datos sensibles, cadena de sellos de auditoría, el panel web en React y la medición de rendimiento.
 
 ## Regulación aplicable
 
