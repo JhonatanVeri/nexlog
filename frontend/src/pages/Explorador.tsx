@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react'
 import { formatoFecha, limiteDelDia, listarLogs, SEVERIDADES, TIPOS } from '../api'
 import { useDatos } from '../useDatos'
+import { Encabezado, Nivel, Tipo } from '../ui'
 
 const POR_PAGINA = 20
 const VACIO = { type: '', severity: '', service: '', user_id: '', correlation_id: '', desde: '', hasta: '' }
@@ -27,8 +28,10 @@ export default function Explorador() {
 
   return (
     <>
-      <div className="filtros">
-        <h1>Explorador</h1>
+      <Encabezado titulo="Explorador" texto="Busca y filtra cada evento registrado.">
+        <button onClick={() => { setFiltros(VACIO); setPagina(0) }}>Limpiar filtros</button>
+      </Encabezado>
+      <div className="tarjeta filtros">
         <Selector nombre="Tipo" valor={filtros.type} opciones={TIPOS} alElegir={(v) => filtrar('type', v)} />
         <Selector nombre="Severidad" valor={filtros.severity} opciones={SEVERIDADES} alElegir={(v) => filtrar('severity', v)} />
         <label>
@@ -54,7 +57,7 @@ export default function Explorador() {
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {datos && (
-        <div className="tarjeta desplazable" style={{ opacity: cargando ? 0.6 : 1 }}>
+        <div className="tarjeta desplazable tabla" style={{ opacity: cargando ? 0.6 : 1 }}>
           <table>
             <thead>
               <tr><th>Fecha</th><th>Tipo</th><th>Severidad</th><th>Servicio</th><th>Usuario</th><th>Traza</th></tr>
@@ -69,11 +72,11 @@ export default function Explorador() {
                         {formatoFecha(log.timestamp)}
                       </button>
                     </td>
-                    <td>{log.type}</td>
-                    <td><span className={`nivel ${log.severity}`}>{log.severity}</span></td>
+                    <td><Tipo valor={log.type} /></td>
+                    <td><Nivel valor={log.severity} /></td>
                     <td>{log.service}</td>
                     <td>{log.user_id}</td>
-                    <td><a href={`#/traza/${encodeURIComponent(log.correlation_id)}`}>{log.correlation_id}</a></td>
+                    <td><a className="mono" href={`#/traza/${encodeURIComponent(log.correlation_id)}`}>{log.correlation_id}</a></td>
                   </tr>
                   {abierto === log._id && (
                     <tr><td colSpan={6}><pre>{JSON.stringify(log.detail, null, 2)}</pre></td></tr>
@@ -85,7 +88,7 @@ export default function Explorador() {
           {datos.data.length === 0 && <p>Ningún evento cumple esos filtros.</p>}
         </div>
       )}
-      <div className="filtros">
+      <div className="paginas">
         <button disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>Anterior</button>
         <span>Página {pagina + 1} de {paginas} · {(datos?.total ?? 0).toLocaleString('es-CO')} eventos</span>
         <button disabled={pagina + 1 >= paginas} onClick={() => setPagina(pagina + 1)}>Siguiente</button>

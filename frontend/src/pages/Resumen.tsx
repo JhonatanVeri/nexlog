@@ -1,56 +1,66 @@
 import { useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { obtenerStats, type Par } from '../api'
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { obtenerStats, type Par, type Stats } from '../api'
 import { useDatos } from '../useDatos'
+import { Encabezado, Icono } from '../ui'
 import { Alertas, Integridad } from '../Vigilancia'
 
-const eje = { stroke: 'var(--texto-2)', fontSize: 12, tickLine: false }
-const globo = { background: 'var(--superficie)', border: '1px solid var(--borde)', color: 'var(--texto)' }
+const eje = { stroke: 'var(--texto-3)', fontSize: 11, tickLine: false, axisLine: false }
+const globo = {
+  background: 'var(--superficie)', border: '1px solid var(--borde)', borderRadius: 10,
+  color: 'var(--texto)', boxShadow: 'var(--sombra)',
+}
 const numero = (n: number) => n.toLocaleString('es-CO')
+const corta = (dia: string) =>
+  new Date(`${dia}T00:00:00`).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })
 
 export default function Resumen() {
   const [days, setDays] = useState(30)
   const { datos, error, cargando } = useDatos(() => obtenerStats(days), String(days))
 
-  const de = (lista: Par[], ...nombres: string[]) =>
-    lista.filter((p) => nombres.includes(p.nombre)).reduce((suma, p) => suma + p.total, 0)
-
   return (
     <>
-      <div className="filtros">
-        <h1>Resumen</h1>
-        <label>
-          Periodo
-          <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
-            <option value={7}>Últimos 7 días</option>
-            <option value={30}>Últimos 30 días</option>
-            <option value={90}>Últimos 90 días</option>
-          </select>
-        </label>
-      </div>
-      <Alertas />
+      <Encabezado titulo="Resumen" texto="Estado de la plataforma en el periodo elegido.">
+        <div className="segmentos" role="group" aria-label="Periodo">
+          {[7, 30, 90].map((d) => (
+            <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>{d} días</button>
+          ))}
+        </div>
+      </Encabezado>
       {error && <p className="error" role="alert">{error}</p>}
       {cargando && !datos && <p>Cargando…</p>}
       {datos && datos.total === 0 && <p>No hay eventos en este periodo.</p>}
       {datos && datos.total > 0 && (
-        <div style={{ opacity: cargando ? 0.6 : 1 }}>
-          <div className="cifras">
-            <Cifra titulo="Eventos" valor={datos.total} />
-            <Cifra titulo="Errores y críticos" valor={de(datos.por_severidad, 'ERROR', 'CRITICAL')} />
-            <Cifra titulo="Alertas de seguridad" valor={de(datos.por_tipo, 'SECURITY')} />
-          </div>
-          <section className="tarjeta">
-            <h2>Eventos por día</h2>
-            <ResponsiveContainer width="100%" height={260}>
-              <LineChart data={datos.por_dia}>
+        <div className="rejilla" style={{ opacity: cargando ? 0.6 : 1 }}>
+          <Cifras datos={datos} />
+          <Alertas />
+          <section className="tarjeta ancha">
+            <div className="titulo">
+              <h2>Eventos por día</h2>
+              <ul className="leyenda">
+                <li><i style={{ background: 'var(--serie-1)' }} />Todos</li>
+                <li><i style={{ background: 'var(--serie-2)' }} />Errores y críticos</li>
+              </ul>
+            </div>
+            <ResponsiveContainer width="100%" height={280}>
+              <AreaChart data={datos.por_dia} margin={{ left: -16, right: 4, top: 4 }}>
+                <defs>
+                  {[1, 2].map((n) => (
+                    <linearGradient key={n} id={`relleno-${n}`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={`var(--serie-${n})`} stopOpacity={0.25} />
+                      <stop offset="100%" stopColor={`var(--serie-${n})`} stopOpacity={0} />
+                    </linearGradient>
+                  ))}
+                </defs>
                 <CartesianGrid stroke="var(--borde)" vertical={false} />
-                <XAxis dataKey="dia" {...eje} />
-                <YAxis {...eje} axisLine={false} />
-                <Tooltip contentStyle={globo} />
-                <Legend formatter={(v) => <span style={{ color: 'var(--texto)' }}>{v}</span>} />
-                <Line dataKey="total" name="Todos" stroke="var(--serie-1)" strokeWidth={2} dot={false} isAnimationActive={false} />
-                <Line dataKey="errores" name="Errores y críticos" stroke="var(--serie-2)" strokeWidth={2} dot={false} isAnimationActive={false} />
-              </LineChart>
+                <XAxis dataKey="dia" tickFormatter={corta} minTickGap={28} {...eje} />
+                <YAxis {...eje} />
+                <Tooltip contentStyle={globo} labelFormatter={(d) => corta(String(d))} />
+                <Area type="linear" dataKey="total" name="Todos" stroke="var(--serie-1)" strokeWidth={2}
+                  fill="url(#relleno-1)" isAnimationActive={false} />
+                <Area type="linear" dataKey="errores" name="Errores y críticos" stroke="var(--serie-2)"
+                  strokeWidth={2} fill="url(#relleno-2)" isAnimationActive={false} />
+              </AreaChart>
             </ResponsiveContainer>
             <details>
               <summary>Ver como tabla</summary>
@@ -66,39 +76,77 @@ export default function Resumen() {
               </table>
             </details>
           </section>
-          <div className="dos">
-            <Barras titulo="Eventos por tipo" datos={datos.por_tipo} />
-            <Barras titulo="Errores y críticos por servicio" datos={datos.errores_por_servicio} />
-          </div>
+          <Barras titulo="Eventos por tipo" datos={datos.por_tipo} />
+          <Barras titulo="Errores y críticos por servicio" datos={datos.errores_por_servicio} />
+          <Integridad />
         </div>
       )}
-      <Integridad />
     </>
   )
 }
 
-function Cifra({ titulo, valor }: { titulo: string; valor: number }) {
+function Cifras({ datos }: { datos: Stats }) {
+  const de = (lista: Par[], ...nombres: string[]) =>
+    lista.filter((p) => nombres.includes(p.nombre)).reduce((suma, p) => suma + p.total, 0)
+  const errores = de(datos.por_severidad, 'ERROR', 'CRITICAL')
+  const tasa = (errores / datos.total) * 100
+
   return (
-    <div className="tarjeta">
-      <span>{titulo}</span>
-      <strong>{numero(valor)}</strong>
+    <div className="cifras">
+      <Cifra icono="pulso" titulo="Eventos" valor={numero(datos.total)}
+        nota={`${numero(Math.round(datos.total / Math.max(datos.por_dia.length, 1)))} por día en promedio`}
+        serie={datos.por_dia.map((d) => d.total)} />
+      <Cifra icono="alerta" titulo="Errores y críticos" valor={numero(errores)}
+        nota={`${numero(de(datos.por_severidad, 'CRITICAL'))} críticos`}
+        serie={datos.por_dia.map((d) => d.errores)} color="var(--serie-2)" />
+      <Cifra icono="porcentaje" titulo="Tasa de error"
+        valor={`${tasa.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %`}
+        nota="de todos los eventos"
+        serie={datos.por_dia.map((d) => d.errores / d.total)} color="var(--serie-2)" />
+      <Cifra icono="escudo" titulo="Eventos de seguridad" valor={numero(de(datos.por_tipo, 'SECURITY'))}
+        nota="detectados por antifraude" />
+    </div>
+  )
+}
+
+function Cifra({ icono, titulo, valor, nota, serie, color = 'var(--serie-1)' }: {
+  icono: 'pulso' | 'alerta' | 'porcentaje' | 'escudo'
+  titulo: string
+  valor: string
+  nota: string
+  serie?: number[]
+  color?: string
+}) {
+  const max = Math.max(...(serie ?? [1]), 1e-9)
+  const puntos = serie?.map((v, i) => `${(i / Math.max(serie.length - 1, 1)) * 100},${28 - (v / max) * 26}`).join(' ')
+  return (
+    <div className="tarjeta cifra">
+      <span className="rotulo"><Icono nombre={icono} />{titulo}</span>
+      <strong>{valor}</strong>
+      <small>{nota}</small>
+      {puntos && (
+        <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+          <polyline points={puntos} style={{ stroke: color }} />
+        </svg>
+      )}
     </div>
   )
 }
 
 function Barras({ titulo, datos }: { titulo: string; datos: Par[] }) {
+  const max = Math.max(...datos.map((d) => d.total), 1)
   return (
     <section className="tarjeta">
       <h2>{titulo}</h2>
-      <ResponsiveContainer width="100%" height={Math.max(datos.length * 34, 120)}>
-        <BarChart data={datos} layout="vertical" margin={{ left: 8, right: 8 }}>
-          <XAxis type="number" hide />
-          <YAxis type="category" dataKey="nombre" width={160} {...eje} axisLine={false} interval={0} />
-          <Tooltip contentStyle={globo} cursor={{ fill: 'var(--borde)', opacity: 0.4 }} />
-          <Bar dataKey="total" name="Eventos" fill="var(--serie-1)" radius={[0, 4, 4, 0]} barSize={18} isAnimationActive={false}
-            label={{ position: 'insideRight', fill: '#fff', fontSize: 11 }} />
-        </BarChart>
-      </ResponsiveContainer>
+      <ul className="barras">
+        {datos.map((d) => (
+          <li key={d.nombre}>
+            <span>{d.nombre}</span>
+            <div><i style={{ width: `${(d.total / max) * 100}%` }} /></div>
+            <b>{numero(d.total)}</b>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

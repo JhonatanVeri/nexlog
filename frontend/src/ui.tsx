@@ -1,0 +1,35 @@
+import type { ReactNode } from 'react'
+
+const TRAZOS = {
+  resumen: 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z',
+  logs: 'M4 6h16M4 12h16M4 18h10',
+  traza: 'M6 3v12a3 3 0 0 0 3 3h6M6 3a2 2 0 1 0 0 .01M18 18a2 2 0 1 0 0 .01M6 11a2 2 0 1 0 0 .01',
+  salir: 'M9 4H5v16h4M15 8l4 4-4 4M19 12H9',
+  escudo: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.500-1 8-4 8-9V6l-8-3Zm-3 9 2 2 4-4',
+  alerta: 'M12 4 2.500 20h19L12 4Zm0 6v4m0 3v.01',
+  pulso: 'M3 12h4l3-8 4 16 3-8h4',
+  porcentaje: 'M19 5 5 19M7 7.500a.5.5 0 1 0 0-.01M17 17a.5.5 0 1 0 0-.01',
+} as const
+
+export function Icono({ nombre }: { nombre: keyof typeof TRAZOS }) {
+  return (
+    <svg className="icono" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={TRAZOS[nombre]} />
+    </svg>
+  )
+}
+
+export const Nivel = ({ valor }: { valor: string }) => <span className={`nivel ${valor}`}>{valor}</span>
+export const Tipo = ({ valor }: { valor: string }) => <span className="tipo">{valor}</span>
+
+export function Encabezado({ titulo, texto, children }: { titulo: string; texto: string; children?: ReactNode }) {
+  return (
+    <div className="encabezado">
+      <div>
+        <h1>{titulo}</h1>
+        <p>{texto}</p>
+      </div>
+      {children}
+    </div>
+  )
+}

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { claveGuardada, comprobarClave, guardarClave, olvidarClave } from './api'
 import Explorador from './pages/Explorador'
 import Traza from './pages/Traza'
+import { Icono } from './ui'
 
 // Las gráficas pesan casi todo el panel: se descargan solo al abrir el resumen.
 const Resumen = lazy(() => import('./pages/Resumen'))
@@ -25,35 +26,47 @@ export default function App() {
   if (!dentro) return <Acceso alEntrar={() => setDentro(true)} />
 
   return (
-    <>
-      <header>
-        <strong>NexLog</strong>
+    <div className="marco">
+      <aside>
+        <Marca />
         <nav>
-          {[
+          {([
             ['resumen', 'Resumen'],
             ['logs', 'Explorador'],
             ['traza', 'Traza'],
-          ].map(([ruta, nombre]) => (
+          ] as const).map(([ruta, nombre]) => (
             <a key={ruta} href={`#/${ruta}`} aria-current={seccion === ruta ? 'page' : undefined}>
+              <Icono nombre={ruta} />
               {nombre}
             </a>
           ))}
         </nav>
         <button
+          className="salir"
           onClick={() => {
             olvidarClave()
             setDentro(false)
           }}
         >
+          <Icono nombre="salir" />
           Salir
         </button>
-      </header>
+      </aside>
       <main>
         <Suspense fallback={<p>Cargando…</p>}>
           {seccion === 'logs' ? <Explorador /> : seccion === 'traza' ? <Traza id={parametro} /> : <Resumen />}
         </Suspense>
       </main>
-    </>
+    </div>
+  )
+}
+
+function Marca() {
+  return (
+    <div className="marca">
+      <span><Icono nombre="pulso" /></span>
+      NexLog
+    </div>
   )
 }
 
@@ -73,14 +86,17 @@ function Acceso({ alEntrar }: { alEntrar: () => void }) {
   }
 
   return (
-    <form className="acceso tarjeta" onSubmit={entrar}>
-      <h1>NexLog</h1>
-      <label>
-        Clave de lectura
-        <input type="password" value={clave} onChange={(e) => setClave(e.target.value)} autoFocus required />
-      </label>
-      {error && <p className="error" role="alert">{error}</p>}
-      <button type="submit">Entrar</button>
-    </form>
+    <div className="portada">
+      <form className="acceso" onSubmit={entrar}>
+        <Marca />
+        <p>Observabilidad y trazabilidad de operaciones financieras.</p>
+        <label>
+          Clave de lectura
+          <input type="password" value={clave} onChange={(e) => setClave(e.target.value)} autoFocus required />
+        </label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button type="submit" className="principal">Entrar</button>
+      </form>
+    </div>
   )
 }
