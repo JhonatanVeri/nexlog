@@ -1,8 +1,9 @@
 import asyncio
+import os
 from motor.motor_asyncio import AsyncIOMotorClient
 
-client = AsyncIOMotorClient('mongodb://localhost:27017')
-db     = client['fintech_logs']
+client = AsyncIOMotorClient(os.getenv('MONGO_URL', 'mongodb://localhost:27017'))
+db     = client[os.getenv('DB_NAME', 'fintech_logs')]
 
 async def get_traza(correlation_id: str) -> dict:
     """

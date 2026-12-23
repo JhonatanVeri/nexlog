@@ -6,6 +6,8 @@ const errorRate = new Rate('errors');
 const BASE = __ENV.BASE_URL || 'http://localhost:8000/api/v1';
 const TIPOS = ['AUTH', 'TRANSACTION', 'SECURITY', 'ERROR', 'AUDIT', 'ACCESS'];
 const DURATION = __ENV.K6_DURATION || '1m30s';
+const ADMIN = { 'X-API-Key': __ENV.NEXLOG_ADMIN_KEY };
+const JSON_ADMIN = { ...ADMIN, 'Content-Type': 'application/json' };
 
 const CORRELATION_IDS = [
   'corr_nequi_019e4d58e8184630',
@@ -89,7 +91,7 @@ export function escenarioHealth() {
 // ── GET /api/v1/logs?type=... ─────────────────────────────
 export function escenarioListarPorTipo() {
   const tipo = TIPOS[Math.floor(Math.random() * TIPOS.length)];
-  const res = http.get(`${BASE}/logs?type=${tipo}&limit=20`);
+  const res = http.get(`${BASE}/logs?type=${tipo}&limit=20`, { headers: ADMIN });
   const ok = check(res, {
     'GET /logs status 200': (r) => r.status === 200,
   });
@@ -99,7 +101,7 @@ export function escenarioListarPorTipo() {
 
 // ── GET /api/v1/logs?from_date=...&to_date=... ────────────
 export function escenarioListarPorFecha() {
-  const res = http.get(`${BASE}/logs?from_date=2026-01-01&to_date=2026-12-31&limit=20`);
+  const res = http.get(`${BASE}/logs?from_date=2026-01-01&to_date=2026-12-31&limit=20`, { headers: ADMIN });
   const ok = check(res, {
     'GET /logs fecha status 200': (r) => r.status === 200,
   });
@@ -118,7 +120,7 @@ export function escenarioCrearLog() {
     detail: { fuente: 'k6-load-test', timestamp_k6: Date.now() },
   });
   const res = http.post(`${BASE}/logs`, payload, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: JSON_ADMIN,
   });
   const ok = check(res, {
     'POST /logs status 201': (r) => r.status === 201,
@@ -129,7 +131,7 @@ export function escenarioCrearLog() {
 
 // ── GET /api/v1/logs/{log_id} ─────────────────────────────
 export function escenarioObtenerPorId() {
-  const res = http.get(`${BASE}/logs?limit=1`);
+  const res = http.get(`${BASE}/logs?limit=1`, { headers: ADMIN });
   const okLista = check(res, {
     'GET /logs?limit=1 (obtener_id) status 200': (r) => r.status === 200,
   });
@@ -140,7 +142,7 @@ export function escenarioObtenerPorId() {
       const body = JSON.parse(res.body);
       if (body.data && body.data.length > 0) {
         const id = body.data[0].id || body.data[0]._id;
-        const res2 = http.get(`${BASE}/logs/${id}`);
+        const res2 = http.get(`${BASE}/logs/${id}`, { headers: ADMIN });
         const ok = check(res2, {
           'GET /logs/{id} status 200': (r) => r.status === 200 || r.status === 404,
         });
@@ -153,30 +155,19 @@ export function escenarioObtenerPorId() {
 
 // ── PUT /api/v1/logs/{log_id} ─────────────────────────────
 export function escenarioActualizarLog() {
-  const res = http.get(`${BASE}/logs?limit=1`);
-  const okLista = check(res, {
-    'GET /logs?limit=1 (actualizar) status 200': (r) => r.status === 200,
-  });
-  errorRate.add(!okLista);
+  const crear = http.post(`${BASE}/logs`, JSON.stringify({
+    type: 'ERROR', severity: 'DEBUG', service: 'k6-update-test',
+    correlation_id: `corr_upd_${Date.now()}_${Math.random()}`,
+    user_id: 'usr_k6', detail: { fuente: 'k6-para-actualizar' },
+  }), { headers: JSON_ADMIN });
 
-  if (res.status === 200) {
-    try {
-      const body = JSON.parse(res.body);
-      if (body.data && body.data.length > 0) {
-        const id = body.data[0].id || body.data[0]._id;
-        const payload = JSON.stringify({
-          severity: 'WARNING',
-          detail: { actualizado_por: 'k6', timestamp: Date.now() },
-        });
-        const res2 = http.put(`${BASE}/logs/${id}`, payload, {
-          headers: { 'Content-Type': 'application/json' },
-        });
-        const ok = check(res2, {
-          'PUT /logs/{id} responde': (r) => r.status === 200 || r.status === 404,
-        });
-        errorRate.add(!ok);
-      }
-    } catch (_) {}
+  if (crear.status === 201) {
+    const body = JSON.parse(crear.body);
+    const res = http.put(`${BASE}/logs/${body.id || body._id}`,
+      JSON.stringify({ severity: 'WARNING' }), { headers: JSON_ADMIN });
+    errorRate.add(!check(res, { 'PUT /logs/{id} status 200': (r) => r.status === 200 }));
+  } else {
+    errorRate.add(true);
   }
   sleep(0.5 + Math.random());
 }
@@ -192,7 +183,7 @@ export function escenarioEliminarLog() {
     detail:         { fuente: 'k6-para-eliminar' },
   });
   const crear = http.post(`${BASE}/logs`, payload, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: JSON_ADMIN,
   });
   const okCrear = check(crear, {
     'POST /logs (eliminar) status 201': (r) => r.status === 201,
@@ -204,7 +195,7 @@ export function escenarioEliminarLog() {
       const body = JSON.parse(crear.body);
       const id = body.id || body._id;
       if (id) {
-        const del = http.del(`${BASE}/logs/${id}`);
+        const del = http.del(`${BASE}/logs/${id}`, null, { headers: ADMIN });
         const ok = check(del, {
           'DELETE /logs/{id} status 204': (r) => r.status === 204 || r.status === 404,
         });
@@ -218,7 +209,7 @@ export function escenarioEliminarLog() {
 // ── GET /api/v1/logs/traza/{correlation_id} ───────────────
 export function escenarioTrazabilidad() {
   const corrId = CORRELATION_IDS[Math.floor(Math.random() * CORRELATION_IDS.length)];
-  const res = http.get(`${BASE}/logs/traza/${corrId}`);
+  const res = http.get(`${BASE}/logs/traza/${corrId}`, { headers: ADMIN });
 
   if (res.status !== 200 && res.status !== 404) {
     console.log(`[TRAZA FALLO] corr_id=${corrId} status=${res.status} body=${res.body}`);

@@ -17,6 +17,9 @@ RETENTION: dict[str, timedelta] = {
 }
 
 # Alias de tipos para reutilizar en modelos y routes
+# Tipos con valor probatorio: una vez escritos no se modifican ni se borran por API.
+INMUTABLES = ("AUDIT", "TRANSACTION")
+
 LogType = Literal["AUTH", "TRANSACTION", "SECURITY", "ERROR", "AUDIT", "ACCESS"]
 Severity = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
@@ -40,6 +43,10 @@ class LogCreate(BaseModel):
 # LogResponse — lo que devuelve la API en GET y POST
 # El alias _id → id convierte el ObjectId de Mongo a string legible.
 # ---------------------------------------------------------------------------
+class LogBatch(BaseModel):
+    logs: list[LogCreate] = Field(min_length=1, max_length=1000)
+
+
 class LogResponse(BaseModel):
     id: str = Field(alias="_id", serialization_alias="id")
     type: str

@@ -4,12 +4,12 @@ services:
     image: mongo:7.0
     container_name: nexlog-mongodb
     restart: unless-stopped
-    ports:
-      - "27017:27017"
     volumes:
       - mongodb_data:/data/db
     environment:
       MONGO_INITDB_DATABASE: fintech_logs
+      MONGO_INITDB_ROOT_USERNAME: nexlog
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?copia .env.example a .env}
     healthcheck:
       test: ["CMD", "mongosh", "--eval", "db.runCommand('ping').ok"]
       interval: 10s
@@ -24,8 +24,11 @@ services:
     ports:
       - "8000:8000"
     environment:
-      MONGO_URL: mongodb://mongodb:27017
+      MONGO_URL: mongodb://nexlog:${MONGO_PASSWORD}@mongodb:27017/?authSource=admin
       DB_NAME: fintech_logs
+      NEXLOG_WRITE_KEY: ${NEXLOG_WRITE_KEY:?copia .env.example a .env}
+      NEXLOG_READ_KEY: ${NEXLOG_READ_KEY:?copia .env.example a .env}
+      NEXLOG_ADMIN_KEY: ${NEXLOG_ADMIN_KEY:?copia .env.example a .env}
     depends_on:
       mongodb:
         condition: service_healthy

@@ -1,0 +1,82 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { claveGuardada, comprobarClave, guardarClave, olvidarClave } from './api'
+import Explorador from './pages/Explorador'
+import Resumen from './pages/Resumen'
+import Traza from './pages/Traza'
+
+// Rutas con hash (#/resumen): funcionan sin configurar nada en el servidor.
+function useRuta() {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const alCambiar = () => setHash(location.hash)
+    addEventListener('hashchange', alCambiar)
+    return () => removeEventListener('hashchange', alCambiar)
+  }, [])
+  const [, seccion = 'resumen', parametro = ''] = hash.split('/')
+  return { seccion, parametro: decodeURIComponent(parametro) }
+}
+
+export default function App() {
+  const [dentro, setDentro] = useState(() => claveGuardada() !== null)
+  const { seccion, parametro } = useRuta()
+
+  if (!dentro) return <Acceso alEntrar={() => setDentro(true)} />
+
+  return (
+    <>
+      <header>
+        <strong>NexLog</strong>
+        <nav>
+          {[
+            ['resumen', 'Resumen'],
+            ['logs', 'Explorador'],
+            ['traza', 'Traza'],
+          ].map(([ruta, nombre]) => (
+            <a key={ruta} href={`#/${ruta}`} aria-current={seccion === ruta ? 'page' : undefined}>
+              {nombre}
+            </a>
+          ))}
+        </nav>
+        <button
+          onClick={() => {
+            olvidarClave()
+            setDentro(false)
+          }}
+        >
+          Salir
+        </button>
+      </header>
+      <main>
+        {seccion === 'logs' ? <Explorador /> : seccion === 'traza' ? <Traza id={parametro} /> : <Resumen />}
+      </main>
+    </>
+  )
+}
+
+function Acceso({ alEntrar }: { alEntrar: () => void }) {
+  const [clave, setClave] = useState('')
+  const [error, setError] = useState('')
+
+  async function entrar(e: FormEvent) {
+    e.preventDefault()
+    try {
+      await comprobarClave(clave)
+      guardarClave(clave)
+      alEntrar()
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
+  return (
+    <form className="acceso tarjeta" onSubmit={entrar}>
+      <h1>NexLog</h1>
+      <label>
+        Clave de lectura
+        <input type="password" value={clave} onChange={(e) => setClave(e.target.value)} autoFocus required />
+      </label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button type="submit">Entrar</button>
+    </form>
+  )
+}

@@ -1,6 +1,7 @@
 # app/routes/logs.py
-from fastapi import APIRouter, HTTPException, Query, Response
-from app.models import LogCreate, LogResponse, LogUpdate, RETENTION
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from app.models import INMUTABLES, RETENTION, LogBatch, LogCreate, LogResponse, LogUpdate
+from app.security import require
 from app.database import get_collection
 from datetime import datetime, timezone
 from bson import ObjectId
@@ -45,13 +46,47 @@ def parse_object_id(log_id: str) -> ObjectId:
 # Es el endpoint más valioso para el negocio — une todos los eventos de una
 # misma transacción vía correlation_id.
 # ---------------------------------------------------------------------------
-@router.get("/logs/traza/{correlation_id}")
+def documento_de(log: LogCreate, ahora: datetime) -> dict:
+    """Arma el documento a guardar; la fecha y la retención las pone el servidor, no el cliente."""
+    return {
+        "type": log.type,
+        "severity": log.severity,
+        "timestamp": ahora,
+        "service": log.service,
+        "correlation_id": log.correlation_id,
+        "user_id": log.user_id,
+        "expires_at": ahora + RETENTION[log.type],
+        "detail": log.detail,
+    }
+
+
+async def rechazar(col, object_id: ObjectId, log_id: str):
+    """Explica por qué no se pudo cambiar un log: no existe (404) o es inmutable (403)."""
+    if await col.find_one({"_id": object_id}):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Los logs {' y '.join(INMUTABLES)} son inmutables",
+        )
+    raise HTTPException(status_code=404, detail=f"Log {log_id} no encontrado")
+
+
+@router.post("/logs/batch", status_code=201, dependencies=[Depends(require("write"))])
+async def crear_lote(lote: LogBatch):
+    """Registra hasta 1000 eventos en una sola operación. Si uno no es válido, no se guarda ninguno."""
+    ahora = datetime.now(timezone.utc)
+    resultado = await get_collection().insert_many(
+        [documento_de(log, ahora) for log in lote.logs], ordered=False
+    )
+    return {"insertados": len(resultado.inserted_ids)}
+
+
+@router.get("/logs/traza/{correlation_id}", dependencies=[Depends(require("read"))])
 async def obtener_traza(correlation_id: str):
     col = get_collection()
 
     # Motor: find() es síncrono, devuelve cursor. sort() se encadena, to_list() es async.
     cursor = col.find({"correlation_id": correlation_id}).sort("timestamp", 1)
-    logs = await cursor.to_list(length=None)
+    logs = await cursor.to_list(length=1000)
 
     if not logs:
         raise HTTPException(
@@ -71,21 +106,10 @@ async def obtener_traza(correlation_id: str):
 # Crea un nuevo log. Calcula timestamp y expires_at internamente.
 # El cliente NUNCA envía esos campos — la API los gestiona.
 # ---------------------------------------------------------------------------
-@router.post("/logs", response_model=LogResponse, status_code=201)
+@router.post("/logs", response_model=LogResponse, status_code=201, dependencies=[Depends(require("write"))])
 async def crear_log(log: LogCreate):
     col = get_collection()
-    now = datetime.now(timezone.utc)
-
-    documento = {
-        "type":           log.type,
-        "severity":       log.severity,
-        "timestamp":      now,
-        "service":        log.service,
-        "correlation_id": log.correlation_id,
-        "user_id":        log.user_id,
-        "expires_at":     now + RETENTION[log.type],  # política interna, no del cliente
-        "detail":         log.detail,
-    }
+    documento = documento_de(log, datetime.now(timezone.utc))
 
     resultado = await col.insert_one(documento)
     creado = await col.find_one({"_id": resultado.inserted_id})
@@ -98,7 +122,7 @@ async def crear_log(log: LogCreate):
 # Sin filtros devuelve todos los logs (paginados).
 # Límite máximo: 100 docs por página para proteger la API.
 # ---------------------------------------------------------------------------
-@router.get("/logs")
+@router.get("/logs", dependencies=[Depends(require("read"))])
 async def listar_logs(
     type:           Optional[str]      = Query(None, description="Tipo de log: AUTH, TRANSACTION, SECURITY, ERROR, AUDIT, ACCESS"),
     service:        Optional[str]      = Query(None, description="Microservicio que generó el evento"),
@@ -143,7 +167,7 @@ async def listar_logs(
 # Detalle de un log por su _id de MongoDB.
 # 400 si el ID no tiene formato ObjectId. 404 si no existe.
 # ---------------------------------------------------------------------------
-@router.get("/logs/{log_id}", response_model=LogResponse)
+@router.get("/logs/{log_id}", response_model=LogResponse, dependencies=[Depends(require("read"))])
 async def obtener_log(log_id: str):
     col = get_collection()
     object_id = parse_object_id(log_id)
@@ -160,7 +184,7 @@ async def obtener_log(log_id: str):
 # Actualiza severity y/o detail. Los demás campos son inmutables.
 # 400 si no se enviaron campos. 404 si no existe.
 # ---------------------------------------------------------------------------
-@router.put("/logs/{log_id}", response_model=LogResponse)
+@router.put("/logs/{log_id}", response_model=LogResponse, dependencies=[Depends(require("admin"))])
 async def actualizar_log(log_id: str, update: LogUpdate):
     col = get_collection()
     object_id = parse_object_id(log_id)
@@ -174,13 +198,13 @@ async def actualizar_log(log_id: str, update: LogUpdate):
         )
 
     resultado = await col.find_one_and_update(
-        {"_id": object_id},
+        {"_id": object_id, "type": {"$nin": list(INMUTABLES)}},
         {"$set": campos},
         return_document=True,  # devuelve el documento ya actualizado
     )
 
     if not resultado:
-        raise HTTPException(status_code=404, detail=f"Log {log_id} no encontrado")
+        await rechazar(col, object_id, log_id)
 
     return LogResponse(**serialize_log(resultado))
 
@@ -190,11 +214,11 @@ async def actualizar_log(log_id: str, update: LogUpdate):
 # Elimina un log por su _id. 204 si se eliminó. 404 si no existía.
 # 204 No Content es el código correcto para DELETE exitoso.
 # ---------------------------------------------------------------------------
-@router.delete("/logs/{log_id}", status_code=204)
+@router.delete("/logs/{log_id}", status_code=204, dependencies=[Depends(require("admin"))])
 async def eliminar_log(log_id: str):
     col = get_collection()
     object_id = parse_object_id(log_id)
 
-    resultado = await col.delete_one({"_id": object_id})
+    resultado = await col.delete_one({"_id": object_id, "type": {"$nin": list(INMUTABLES)}})
     if resultado.deleted_count == 0:
-        raise HTTPException(status_code=404, detail=f"Log {log_id} no encontrado")
+        await rechazar(col, object_id, log_id)

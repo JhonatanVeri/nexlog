@@ -100,15 +100,22 @@ def timestamp_aleatorio() -> datetime:
     return datetime.now(timezone.utc) - delta
 
 
+_TRAZAS: dict[str, tuple[datetime, str]] = {}
+
+
 def base_log(log_type: str, severity: str, service: str, correlation_id: str) -> dict:
-    ts = timestamp_aleatorio()
+    # Una operación dura segundos y es de un solo usuario.
+    if correlation_id not in _TRAZAS:
+        _TRAZAS[correlation_id] = (timestamp_aleatorio(), f"usr_{uuid.uuid4().hex[:10]}")
+    inicio, usuario = _TRAZAS[correlation_id]
+    ts = inicio + timedelta(milliseconds=random.randint(0, 8_000))
     return {
         "type": log_type,
         "severity": severity,
         "timestamp": ts,
         "service": service,
         "correlation_id": correlation_id,
-        "user_id": f"usr_{uuid.uuid4().hex[:10]}",
+        "user_id": usuario,
         "version_app": random.choice(VERSIONES_APP),
         "expires_at": ts + RETENTION[log_type],
         "detail": {},
@@ -258,7 +265,12 @@ TIPO_CONFIG = {
     },
 }
 
-POOL_CORRELATION = [nuevo_correlation_id() for _ in range(300)]
+# Identificadores fijos que usan k6/k6_script.js y scripts/traza.py como ejemplo.
+TRAZAS_DE_EJEMPLO = [
+    "corr_nequi_019e4d58e8184630", "corr_nequi_cbe175b0c3fd4fb7", "corr_nequi_4464e28d6f674d69",
+    "corr_nequi_677c2faffdf44594", "corr_nequi_8d26bc3b1ede4851",
+]
+POOL_CORRELATION = TRAZAS_DE_EJEMPLO + [nuevo_correlation_id() for _ in range(1_500)]
 
 
 def obtener_correlation_id() -> str:
@@ -274,6 +286,9 @@ def generar_documentos() -> list:
             severidad = random.choice(cfg["severidades"])
             servicio  = random.choice(cfg["servicios"])
             corr_id   = obtener_correlation_id()
+            # los primeros eventos garantizan que cada traza de ejemplo exista
+            if len(docs) % 1_800 < len(TRAZAS_DE_EJEMPLO):
+                corr_id = TRAZAS_DE_EJEMPLO[len(docs) % 1_800]
             doc = base_log(tipo, severidad, servicio, corr_id)
             doc["detail"] = cfg["detalle_fn"]()
             docs.append(doc)

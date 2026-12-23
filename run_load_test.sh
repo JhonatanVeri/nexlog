@@ -4,6 +4,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
+# Claves de la API (mismo .env que usa docker compose)
+[[ -f .env ]] || { echo "Falta .env: copia .env.example y cambia los valores."; exit 1; }
+set -a; source <(tr -d '\r' < .env); set +a
+
 BASE_URL="${BASE_URL:-http://host.docker.internal:8000/api/v1}"
 K6_IMAGE="${K6_IMAGE:-grafana/k6}"
 K6_SCRIPT="${K6_SCRIPT:-k6/k6_script.js}"
@@ -27,12 +31,12 @@ if [[ "$(uname -s)" =~ MINGW|MSYS|CYGWIN ]]; then
   HOST_PWD="$(pwd -W)"
   MSYS2_ARG_CONV_EXCL='*' docker run --rm -i \
     -v "${HOST_PWD}:/app" \
-    -e BASE_URL="${BASE_URL}" \
+    -e BASE_URL="${BASE_URL}" -e NEXLOG_ADMIN_KEY \
     "${K6_IMAGE}" run "/app/${K6_SCRIPT}"
 else
   docker run --rm -i \
     -v "${PWD}:/app" \
-    -e BASE_URL="${BASE_URL}" \
+    -e BASE_URL="${BASE_URL}" -e NEXLOG_ADMIN_KEY \
     "${K6_IMAGE}" run "/app/${K6_SCRIPT}"
 fi
 

@@ -7,6 +7,7 @@ async def client():
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://test",
+        headers={"X-API-Key": "clave-admin"},
     ) as ac:
         yield ac
 

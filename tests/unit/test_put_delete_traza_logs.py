@@ -71,6 +71,7 @@ async def test_put_log_no_existe_devuelve_404(client):
 
     with patch("app.routes.logs.get_collection") as mock_col:
         col = AsyncMock()
+        col.find_one.return_value = None
         col.find_one_and_update.return_value = None
         mock_col.return_value = col
 
@@ -110,6 +111,7 @@ async def test_delete_log_no_existe_devuelve_404(client):
 
     with patch("app.routes.logs.get_collection") as mock_col:
         col = AsyncMock()
+        col.find_one.return_value = None
         col.delete_one.return_value = MagicMock(deleted_count=0)
         mock_col.return_value = col
 

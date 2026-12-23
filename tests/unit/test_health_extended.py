@@ -17,8 +17,8 @@ def test_health_db_down():
     with patch("app.main.client") as mock_client:
         mock_client.admin.command = AsyncMock(side_effect=Exception("Connection refused"))
         response = client.get("/health")
-        assert response.status_code == 200
-        assert response.json()["status"] == "error"
+        assert response.status_code == 503
+        assert response.json() == {"status": "error", "service": "nexlog-api", "database": "unavailable"}
 
 def test_health_service_name():
     with patch("app.main.client") as mock_client:
