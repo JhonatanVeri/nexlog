@@ -3,6 +3,7 @@ import { claveGuardada, comprobarClave, guardarClave, olvidarClave } from './api
 import Explorador from './pages/Explorador'
 import Traza from './pages/Traza'
 import { Icono } from './ui'
+import BotonTema from './Tema'
 
 // Las gráficas pesan casi todo el panel: se descargan solo al abrir el resumen.
 const Resumen = lazy(() => import('./pages/Resumen'))
@@ -41,6 +42,7 @@ export default function App() {
             </a>
           ))}
         </nav>
+        <BotonTema />
         <button
           className="salir"
           onClick={() => {
@@ -87,6 +89,7 @@ function Acceso({ alEntrar }: { alEntrar: () => void }) {
 
   return (
     <div className="portada">
+      <BotonTema />
       <form className="acceso" onSubmit={entrar}>
         <Marca />
         <p>Observabilidad y trazabilidad de operaciones financieras.</p>

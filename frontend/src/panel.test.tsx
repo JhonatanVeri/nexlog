@@ -48,3 +48,13 @@ test('el explorador envía los filtros elegidos a la API', async () => {
     expect(url).not.toContain('to_date=')
   })
 })
+
+test('el botón cambia entre modo claro y oscuro y recuerda la elección', () => {
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar a modo oscuro' }))
+  expect(document.documentElement.dataset.tema).toBe('oscuro')
+  expect(localStorage.getItem('tema')).toBe('oscuro')
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar a modo claro' }))
+  expect(document.documentElement.dataset.tema).toBe('claro')
+  localStorage.clear()
+})
