@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { obtenerStats, type Par, type Stats } from '../api'
 import { useDatos } from '../useDatos'
+import { Contador, Esqueleto } from '../Efectos'
 import { Encabezado, Icono } from '../ui'
 import { Alertas, Integridad } from '../Vigilancia'
 
@@ -28,7 +29,7 @@ export default function Resumen() {
         </div>
       </Encabezado>
       {error && <p className="error" role="alert">{error}</p>}
-      {cargando && !datos && <p>Cargando…</p>}
+      {cargando && !datos && <Esqueleto />}
       {datos && datos.total === 0 && <p>No hay eventos en este periodo.</p>}
       {datos && datos.total > 0 && (
         <div className="rejilla" style={{ opacity: cargando ? 0.6 : 1 }}>
@@ -93,26 +94,27 @@ function Cifras({ datos }: { datos: Stats }) {
 
   return (
     <div className="cifras">
-      <Cifra icono="pulso" titulo="Eventos" valor={numero(datos.total)}
+      <Cifra icono="pulso" titulo="Eventos" valor={datos.total}
         nota={`${numero(Math.round(datos.total / Math.max(datos.por_dia.length, 1)))} por día en promedio`}
         serie={datos.por_dia.map((d) => d.total)} />
-      <Cifra icono="alerta" titulo="Errores y críticos" valor={numero(errores)}
+      <Cifra icono="alerta" titulo="Errores y críticos" valor={errores}
         nota={`${numero(de(datos.por_severidad, 'CRITICAL'))} críticos`}
         serie={datos.por_dia.map((d) => d.errores)} color="var(--serie-2)" />
       <Cifra icono="porcentaje" titulo="Tasa de error"
-        valor={`${tasa.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %`}
+        valor={tasa} formato={(n) => `${n.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %`}
         nota="de todos los eventos"
         serie={datos.por_dia.map((d) => d.errores / d.total)} color="var(--serie-2)" />
-      <Cifra icono="escudo" titulo="Eventos de seguridad" valor={numero(de(datos.por_tipo, 'SECURITY'))}
+      <Cifra icono="escudo" titulo="Eventos de seguridad" valor={de(datos.por_tipo, 'SECURITY')}
         nota="detectados por antifraude" />
     </div>
   )
 }
 
-function Cifra({ icono, titulo, valor, nota, serie, color = 'var(--serie-1)' }: {
+function Cifra({ icono, titulo, valor, formato = numero, nota, serie, color = 'var(--serie-1)' }: {
   icono: 'pulso' | 'alerta' | 'porcentaje' | 'escudo'
   titulo: string
-  valor: string
+  valor: number
+  formato?: (n: number) => string
   nota: string
   serie?: number[]
   color?: string
@@ -122,7 +124,7 @@ function Cifra({ icono, titulo, valor, nota, serie, color = 'var(--serie-1)' }: 
   return (
     <div className="tarjeta cifra">
       <span className="rotulo"><Icono nombre={icono} />{titulo}</span>
-      <strong>{valor}</strong>
+      <strong><Contador valor={valor} formato={formato} /></strong>
       <small>{nota}</small>
       {puntos && (
         <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">

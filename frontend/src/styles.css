@@ -202,3 +202,14 @@ pre { margin: 8px 0 0; font: 12px/1.6 ui-monospace, Consolas, monospace; white-s
   .linea li::before { left: 60px; }
   .linea li::after { left: 55px; }
 }
+
+/* Carga con brillo y entrada de las alertas nuevas */
+.hueso { position: relative; overflow: hidden; background: var(--superficie); }
+.hueso::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, var(--barra-hover), transparent); animation: brillo 1.5s infinite; }
+.cifra-hueso { height: 132px; }
+.grafica-hueso { height: 340px; }
+@keyframes brillo { to { transform: translateX(100%); } }
+.aviso { animation: caer 0.35s ease-out, irse 0.3s ease-in 7.7s forwards; }
+@keyframes caer { from { opacity: 0; transform: translateY(-16px); } }
+@keyframes irse { to { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .hueso::after, .aviso { animation: none; } }

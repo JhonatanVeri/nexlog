@@ -3,6 +3,7 @@ import { claveGuardada, comprobarClave, guardarClave, olvidarClave } from './api
 import Explorador from './pages/Explorador'
 import Traza from './pages/Traza'
 import Sistema from './pages/Sistema'
+import { Esqueleto } from './Efectos'
 import Barrera from './Barrera'
 import Campana from './Campana'
 import { useHash } from './useHash'
@@ -63,7 +64,7 @@ export default function App() {
       <main>
         <Campana />
         <Barrera key={seccion}>
-          <Suspense fallback={<p>Cargando…</p>}>
+          <Suspense fallback={<Esqueleto />}>
             {seccion === 'logs' ? <Explorador />
               : seccion === 'traza' ? <Traza id={parametro} />
               : seccion === 'sistema' ? <Sistema />
