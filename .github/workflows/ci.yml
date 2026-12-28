@@ -18,6 +18,8 @@ jobs:
           python-version: "3.12"
       - name: Instalar dependencias
         run: pip install -r requirements.txt pytest pytest-asyncio httpx
+      - name: Auditar dependencias
+        run: pip install pip-audit && pip-audit -r requirements.txt
       - name: Correr tests unitarios
         run: pytest tests/unit/ -v
 
