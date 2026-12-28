@@ -180,3 +180,19 @@ async def test_punta_borrada_o_falsificada_y_anclaje(client):
     assert "anclar" in (await _estado_audit(client))["problema"]
     assert (await anclar(coleccion))["AUDIT"] == "anclada en la posición 4"
     assert (await _estado_audit(client))["integra"]
+
+
+@pytest.mark.integration
+async def test_evento_falsificado_sin_sello(client):
+    coleccion = client_col[-1]
+    await coleccion.insert_one({"type": "AUDIT", "detail": {"anterior": True}})
+    estado = await _estado_audit(client)
+    assert not estado["integra"] and "sin sello" in estado["problema"]
+
+    await anclar(coleccion)                      # al actualizar, lo que había queda registrado
+    assert (await _estado_audit(client))["integra"]
+
+    await coleccion.insert_one({"type": "AUDIT", "detail": {"falso": True}})
+    await anclar(coleccion)                      # volver a anclar no lo legitima
+    estado = await _estado_audit(client)
+    assert not estado["integra"] and estado["sin_sello"] == 2 and "1 evento" in estado["problema"]

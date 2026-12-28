@@ -79,6 +79,16 @@ def avanzar(punta: dict | None, tipo: str, docs: list[dict]) -> dict:
     return nueva
 
 
+def _sello_legado(tipo: str, ids: list[str]) -> str:
+    return _firmar({"sin_sello": tipo, "ids": ids})
+
+
+def legado(tipo: str, ids: list) -> dict:
+    """Registro sellado de los eventos sin sello que ya existían antes de encadenar."""
+    textos = sorted(str(i) for i in ids)
+    return {"_id": f"{tipo}:sin_sello", "ids": textos, "sello": _sello_legado(tipo, textos)}
+
+
 def puntas_de(col):
     """Colección donde se guardan las puntas de las cadenas de `col`."""
     return col.database[f"{col.name}_puntas"]
@@ -132,6 +142,23 @@ async def _extremos(col, tipo: str, punta: dict | None, primero: dict | None, ul
     return None
 
 
+async def sin_sellar(col, tipo: str) -> list:
+    """Identificadores de los eventos de un tipo inmutable que no tienen sello."""
+    return [d["_id"] async for d in col.find({"type": tipo, "seq": {"$exists": False}}, {"_id": 1})]
+
+
+async def _sin_registrar(col, tipo: str, ids: list) -> str | None:
+    """Un evento sin sello solo vale si ya estaba registrado al anclar."""
+    registro = await puntas_de(col).find_one({"_id": f"{tipo}:sin_sello"})
+    conocidos = set()
+    if registro:
+        if not hmac.compare_digest(registro["sello"], _sello_legado(tipo, registro["ids"])):
+            return "El registro de eventos sin sello fue alterado"
+        conocidos = set(registro["ids"])
+    nuevos = sum(str(i) not in conocidos for i in ids)
+    return f"Hay {nuevos} evento(s) sin sello que no estaban registrados" if nuevos else None
+
+
 async def verificar(col, tipo: str) -> dict:
     """Comprueba la cadena de un tipo y señala el primer problema."""
     # La punta se lee antes: lo que se escriba durante el recorrido queda por delante de ella
@@ -139,11 +166,14 @@ async def verificar(col, tipo: str) -> dict:
     revisados, primero, ultimo, problema = await recorrer(col, tipo)
     if problema is None:
         problema = await _extremos(col, tipo, punta, primero, ultimo)
+    ids_sin_sello = await sin_sellar(col, tipo)
+    if problema is None and ids_sin_sello:
+        problema = await _sin_registrar(col, tipo, ids_sin_sello)
     return {
         "tipo": tipo,
         "integra": problema is None,
         "revisados": revisados,
-        "sin_sello": await col.count_documents({"type": tipo, "seq": {"$exists": False}}),
+        "sin_sello": len(ids_sin_sello),
         "problema": problema,
         "ultimo_sello": ultimo["hash"] if ultimo else None,
     }

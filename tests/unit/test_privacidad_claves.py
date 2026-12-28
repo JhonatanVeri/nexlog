@@ -20,6 +20,31 @@ def test_oculta_secretos_e_identificadores():
     }
 
 
+@pytest.mark.parametrize("campo", [
+    "api_key", "apiKey", "APIKey", "x-api-key", "Authorization", "clave", "clave_dinamica", "sessionCookie", "nip",
+    "accessToken", "contraseña",
+])
+def test_oculta_secretos_con_cualquier_escritura(campo):
+    assert ocultar({campo: "abc12345"}) == {campo: "***"}
+
+
+@pytest.mark.parametrize("campo", ["accountNumber", "phoneNumber", "account-number", "numeroDocumento"])
+def test_enmascara_identificadores_en_camel_case(campo):
+    assert ocultar({campo: "3001234567"}) == {campo: "****4567"}
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("llame al 310 987 6543", "llame al ****6543"),
+    ("+57 310-987-6543", "+57 ****6543"),
+    ("pagó con 4111 1111 1111 1111 hoy", "pagó con ****1111 hoy"),
+    ("tarjeta 4111-1111-1111-1111", "tarjeta ****1111"),
+    ("serie 1234 5678 9012 3456", "serie 1234 5678 9012 3456"),   # no pasa Luhn
+    ("fecha 2026-12-27 10:30", "fecha 2026-12-27 10:30"),
+])
+def test_numeros_separados_en_texto_libre(texto, esperado):
+    assert ocultar({"mensaje": texto}) == {"mensaje": esperado}
+
+
 @pytest.mark.parametrize("ruta, cuerpo", [
     ("/api/v1/logs", lambda log: {**log, "service": "pagos-service"}),
     ("/api/v1/logs/batch", lambda log: {"logs": [log, {**log, "service": "pagos-service"}]}),
