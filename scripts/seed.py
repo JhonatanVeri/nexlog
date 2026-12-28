@@ -9,7 +9,7 @@ from pymongo import ASCENDING, DESCENDING, InsertOne, MongoClient
 from pymongo.errors import BulkWriteError
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from app.cadena import sellar  # noqa: E402
+from app.cadena import avanzar, puntas_de, sellar  # noqa: E402
 from app.models import INMUTABLES  # noqa: E402
 
 # ─── CONFIGURACIÓN (misma convención que app/database.py y docker-compose) ───
@@ -321,6 +321,10 @@ def incidentes_recientes() -> list:
 def sellar_inmutables(coleccion, documentos: list) -> list:
     """Encadena los AUDIT y TRANSACTION en orden cronológico."""
     ultimos = {t: coleccion.find_one({"type": t, "seq": {"$exists": True}}, sort=[("seq", -1)]) for t in INMUTABLES}
+    for tipo in INMUTABLES:
+        punta = puntas_de(coleccion).find_one({"_id": tipo})
+        if punta and punta["seq"] > (ultimos[tipo] or {}).get("seq", 0):
+            ultimos[tipo] = punta
     listos = []
     for doc in sorted(documentos, key=lambda d: d["timestamp"]):
         doc["timestamp"] = doc["timestamp"].replace(microsecond=doc["timestamp"].microsecond // 1000 * 1000)
@@ -384,6 +388,7 @@ def main():
 
     if "--reiniciar" in sys.argv:
         col.drop()
+        puntas_de(col).drop()
         print("  Colección vaciada (--reiniciar).")
 
     existentes = col.count_documents({})
@@ -398,7 +403,16 @@ def main():
     print(f"   ✓ {len(documentos)} documentos generados en memoria\n")
 
     print(f"💾 Insertando en lotes de {BATCH_SIZE}:")
+    # Las cadenas sin punta se dejan así: se anclan a propósito con python -m app.anclar
+    nuevas = [t for t in INMUTABLES if not col.find_one({"type": t, "seq": {"$exists": True}})]
     total = insertar_en_lotes(col, sellar_inmutables(col, documentos))
+    for tipo in INMUTABLES:
+        punta = puntas_de(col).find_one({"_id": tipo})
+        if punta or tipo in nuevas:
+            desde = punta["seq"] if punta else 0
+            docs = list(col.find({"type": tipo, "seq": {"$gt": desde}}).sort("seq", 1))
+            if docs:
+                puntas_de(col).replace_one({"_id": tipo}, avanzar(punta, tipo, docs), upsert=True)
 
     crear_indices(col)
     col.create_index([("type", ASCENDING), ("seq", ASCENDING)], name="idx_cadena", unique=True,

@@ -60,7 +60,7 @@ Todas las rutas bajo `/api/v1` exigen la cabecera `X-API-Key`. La clave de admin
 
 **Alertas:** por defecto, 5 eventos `SECURITY` de un usuario o 20 errores de un servicio dentro de la ventana (`NEXLOG_ALERT_SECURITY`, `NEXLOG_ALERT_ERRORS`). Con `NEXLOG_ALERT_WEBHOOK` se envían solas cada vez que aparece una nueva.
 
-**Límites de la cadena de sellos:** detecta cambios y huecos intermedios, pero no que se borren los eventos más antiguos o los más recientes; para eso habría que guardar el último sello fuera de la base. Quien tenga `NEXLOG_CHAIN_KEY` puede rehacerla.
+**Límites de la cadena de sellos:** detecta cambios, huecos y borrados por el principio o el final (la punta de cada cadena se guarda sellada en la colección `logs_puntas`). No detecta que se borren a la vez los eventos y su punta, ni que se restaure una copia anterior de ambos; para eso hay que anotar `ultimo_sello` fuera de la base. Al actualizar una instalación con eventos ya sellados, ejecuta una vez `python -m app.anclar`. Quien tenga `NEXLOG_CHAIN_KEY` puede rehacerla.
 
 `GET /health` no pide clave y responde 503 si la base de datos no está disponible.
 
