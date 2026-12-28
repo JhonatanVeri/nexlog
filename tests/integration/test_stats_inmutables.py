@@ -1,6 +1,7 @@
 """Contra MongoDB real: agregaciones del panel y protección de los logs inmutables."""
 
 import os
+from datetime import timedelta
 
 import pytest
 import pytest_asyncio
@@ -8,8 +9,11 @@ from httpx import ASGITransport, AsyncClient
 from motor.motor_asyncio import AsyncIOMotorClient
 
 from app.alertas import avisar
+from app.anclar import anclar
+from app.cadena import puntas_de
 from app.database import crear_indices
 from app.main import app
+from app.models import RETENTION
 
 ADMIN = {"X-API-Key": "clave-admin"}
 client_col: list = []
@@ -121,3 +125,58 @@ async def test_exportar_csv_y_estado_del_sistema(client):
     estado = (await client.get("/api/v1/sistema")).json()
     assert estado["base"]["eventos"] == 2 and estado["base"]["bytes"] > 0
     assert {s["nombre"]: s["errores_24h"] for s in estado["servicios"]} == {"pagos-service": 1, "api-gateway": 0}
+
+
+async def _estado_audit(client):
+    cadenas = (await client.get("/api/v1/auditoria/verificar")).json()["cadenas"]
+    return next(c for c in cadenas if c["tipo"] == "AUDIT")
+
+
+async def _crear_auditorias(client, cuantas):
+    lote = [_log("AUDIT") for _ in range(cuantas)]
+    assert (await client.post("/api/v1/logs/batch", json={"logs": lote})).status_code == 201
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("filtro, problema", [
+    ({"seq": {"$gt": 2}}, "recientes"),
+    ({"seq": {"$lte": 2}}, "antiguos"),
+    ({}, "antiguos"),
+])
+async def test_cadena_detecta_borrado_en_los_extremos(client, filtro, problema):
+    coleccion = client_col[-1]
+    await _crear_auditorias(client, 4)
+    assert (await _estado_audit(client))["integra"]
+
+    await coleccion.delete_many(filtro)
+    estado = await _estado_audit(client)
+    assert not estado["integra"] and problema in estado["problema"]
+
+    # Seguir escribiendo no tapa el borrado
+    await _crear_auditorias(client, 1)
+    assert not (await _estado_audit(client))["integra"]
+
+
+@pytest.mark.integration
+async def test_cadena_admite_lo_que_borra_la_retencion(client, monkeypatch):
+    coleccion = client_col[-1]
+    monkeypatch.setitem(RETENTION, "AUDIT", timedelta(seconds=-86400))
+    await _crear_auditorias(client, 2)
+    monkeypatch.setitem(RETENTION, "AUDIT", timedelta(days=30))
+    await _crear_auditorias(client, 2)
+    await coleccion.delete_many({"seq": {"$lte": 2}})
+    assert (await _estado_audit(client))["integra"]
+
+
+@pytest.mark.integration
+async def test_punta_borrada_o_falsificada_y_anclaje(client):
+    coleccion = client_col[-1]
+    await _crear_auditorias(client, 3)
+    await puntas_de(coleccion).update_one({"_id": "AUDIT"}, {"$set": {"seq": 2}})
+    assert "alterado" in (await _estado_audit(client))["problema"]
+
+    await puntas_de(coleccion).delete_many({})
+    await _crear_auditorias(client, 1)          # escribir no vuelve a crear la punta
+    assert "anclar" in (await _estado_audit(client))["problema"]
+    assert (await anclar(coleccion))["AUDIT"] == "anclada en la posición 4"
+    assert (await _estado_audit(client))["integra"]
