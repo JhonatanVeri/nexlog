@@ -46,9 +46,12 @@ function Linea({ id }: { id: string }) {
         <div><dt>Servicios</dt><dd>{new Set(datos.flujo.map((l) => l.service)).size}</dd></div>
         <div><dt>Inicio</dt><dd>{formatoFecha(datos.flujo[0].timestamp)}</dd></div>
       </dl>
+      {datos.total_eventos > datos.flujo.length && (
+        <p role="status">Se muestran los primeros {datos.flujo.length} de {datos.total_eventos} eventos.</p>
+      )}
       <ol className="linea">
         {datos.flujo.map((log) => (
-          <li key={log._id} className={log.severity}>
+          <li key={log.id} className={log.severity}>
             <span className="tiempo">{transcurrido(log.timestamp)}</span>
             <div className="tarjeta">
               <div>

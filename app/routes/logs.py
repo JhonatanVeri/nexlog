@@ -1,12 +1,13 @@
 # app/routes/logs.py
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from app.models import INMUTABLES, LogBatch, LogCreate, LogResponse, LogUpdate
-from app.privacidad import ocultar
-from app.repositorio import insertar, insertar_lote
-from app.security import autorizar_servicio, require
+from bson import ObjectId
+from fastapi import APIRouter, Depends, HTTPException, Query
+
 from app.database import get_collection
 from app.filtros import filtro_logs
-from bson import ObjectId
+from app.models import PROTEGIDOS, LogBatch, LogCreate, LogResponse, LogUpdate
+from app.privacidad import ocultar, ocultar_referencia
+from app.repositorio import insertar, insertar_lote
+from app.security import autorizar_servicio, require
 
 router = APIRouter()
 
@@ -15,8 +16,8 @@ router = APIRouter()
 # Utilidad: serializar ObjectId → string para que Pydantic lo procese
 # ---------------------------------------------------------------------------
 def serialize_log(doc: dict) -> dict:
-    """Convierte _id de ObjectId a string. Modifica el dict in-place y lo devuelve."""
-    doc["_id"] = str(doc["_id"])
+    """Publica el _id de Mongo como texto en "id". Modifica el dict y lo devuelve."""
+    doc["id"] = str(doc.pop("_id"))
     return doc
 
 
@@ -31,7 +32,7 @@ def parse_object_id(log_id: str) -> ObjectId:
         raise HTTPException(
             status_code=400,
             detail="ID inválido — debe ser un ObjectId de MongoDB (24 caracteres hexadecimales)",
-        )
+        ) from None
 
 
 # ===========================================================================
@@ -47,14 +48,23 @@ def parse_object_id(log_id: str) -> ObjectId:
 # Es el endpoint más valioso para el negocio — une todos los eventos de una
 # misma transacción vía correlation_id.
 # ---------------------------------------------------------------------------
-async def rechazar(col, object_id: ObjectId, log_id: str):
-    """Explica por qué no se pudo cambiar un log: no existe (404) o es inmutable (403)."""
-    if await col.find_one({"_id": object_id}):
-        raise HTTPException(
-            status_code=403,
-            detail=f"Los logs {' y '.join(INMUTABLES)} son inmutables",
-        )
-    raise HTTPException(status_code=404, detail=f"Log {log_id} no encontrado")
+async def buscar_modificable(col, object_id: ObjectId, log_id: str) -> dict:
+    """El log que se va a cambiar: 404 si no existe, 403 si su tipo está protegido."""
+    log = await col.find_one({"_id": object_id})
+    if not log:
+        raise HTTPException(status_code=404, detail=f"Log {log_id} no encontrado")
+    if log["type"] in PROTEGIDOS:
+        raise HTTPException(status_code=403, detail=f"Los logs {', '.join(PROTEGIDOS)} no se modifican ni se borran")
+    return log
+
+
+async def dejar_rastro(col, accion: str, log: dict, campos: list[str]) -> None:
+    """Todo cambio de un administrador queda en la cadena AUDIT antes de aplicarse."""
+    await insertar(col, LogCreate(
+        type="AUDIT", severity="WARNING", service="nexlog-api", user_id="admin",
+        correlation_id=log["correlation_id"][:200],
+        detail={"accion": accion, "log_id": str(log["_id"]), "tipo": log["type"], "campos": campos},
+    ))
 
 
 @router.post("/logs/batch", status_code=201)
@@ -64,12 +74,13 @@ async def crear_lote(lote: LogBatch, duenio: str | None = Depends(require("write
     return {"insertados": await insertar_lote(get_collection(), lote.logs)}
 
 
-@router.get("/logs/traza/{correlation_id}", dependencies=[Depends(require("read"))])
+@router.get("/logs/traza/{correlation_id:path}", dependencies=[Depends(require("read"))])
 async def obtener_traza(correlation_id: str):
     col = get_collection()
 
     # Motor: find() es síncrono, devuelve cursor. sort() se encadena, to_list() es async.
-    cursor = col.find({"correlation_id": correlation_id}).sort("timestamp", 1)
+    filtro = {"correlation_id": ocultar_referencia(correlation_id)}
+    cursor = col.find(filtro).sort("timestamp", 1)
     logs = await cursor.to_list(length=1000)
 
     if not logs:
@@ -80,7 +91,8 @@ async def obtener_traza(correlation_id: str):
 
     return {
         "correlation_id": correlation_id,
-        "total_eventos": len(logs),
+        # Puede haber más de los 1000 que se devuelven
+        "total_eventos": await col.count_documents(filtro),
         "flujo": [serialize_log(log) for log in logs],
     }
 
@@ -163,14 +175,15 @@ async def actualizar_log(log_id: str, update: LogUpdate):
             detail="No se enviaron campos para actualizar. Envía 'severity', 'detail' o ambos.",
         )
 
+    await dejar_rastro(col, "modificar", await buscar_modificable(col, object_id, log_id), sorted(campos))
     resultado = await col.find_one_and_update(
-        {"_id": object_id, "type": {"$nin": list(INMUTABLES)}},
+        {"_id": object_id, "type": {"$nin": list(PROTEGIDOS)}},
         {"$set": campos},
         return_document=True,  # devuelve el documento ya actualizado
     )
 
     if not resultado:
-        await rechazar(col, object_id, log_id)
+        raise HTTPException(status_code=404, detail=f"Log {log_id} no encontrado")
 
     return LogResponse(**serialize_log(resultado))
 
@@ -185,6 +198,5 @@ async def eliminar_log(log_id: str):
     col = get_collection()
     object_id = parse_object_id(log_id)
 
-    resultado = await col.delete_one({"_id": object_id, "type": {"$nin": list(INMUTABLES)}})
-    if resultado.deleted_count == 0:
-        await rechazar(col, object_id, log_id)
+    await dejar_rastro(col, "borrar", await buscar_modificable(col, object_id, log_id), [])
+    await col.delete_one({"_id": object_id, "type": {"$nin": list(PROTEGIDOS)}})

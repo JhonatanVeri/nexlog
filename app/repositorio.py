@@ -7,7 +7,7 @@ from pymongo.errors import BulkWriteError, DuplicateKeyError
 
 from app.cadena import avanzar, contenido_valido, punta_valida, puntas_de, sellar
 from app.models import INMUTABLES, RETENTION, LogCreate
-from app.privacidad import ocultar
+from app.privacidad import ocultar, ocultar_referencia
 
 _turno = asyncio.Lock()
 
@@ -19,9 +19,9 @@ def documento_de(log: LogCreate, ahora: datetime) -> dict:
         "type": log.type,
         "severity": log.severity,
         "timestamp": ahora,
-        "service": log.service,
-        "correlation_id": log.correlation_id,
-        "user_id": log.user_id,
+        "service": ocultar(log.service),
+        "correlation_id": ocultar_referencia(log.correlation_id),
+        "user_id": ocultar(log.user_id),
         "expires_at": ahora + RETENTION[log.type],
         "detail": ocultar(log.detail),
     }

@@ -16,3 +16,5 @@ services:
         generateValue: true
       - key: NEXLOG_CHAIN_KEY
         sync: false
+      - key: NEXLOG_IP_HEADER   # Render pone la IP real en esta cabecera
+        value: cf-connecting-ip

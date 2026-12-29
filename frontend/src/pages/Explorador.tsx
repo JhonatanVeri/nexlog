@@ -92,11 +92,11 @@ export default function Explorador() {
             </thead>
             <tbody>
               {datos.data.map((log) => (
-                <Fragment key={log._id}>
+                <Fragment key={log.id}>
                   <tr>
                     <td>
-                      <button className="enlace" aria-expanded={abierto === log._id}
-                        onClick={() => setAbierto(abierto === log._id ? '' : log._id)}>
+                      <button className="enlace" aria-expanded={abierto === log.id}
+                        onClick={() => setAbierto(abierto === log.id ? '' : log.id)}>
                         {formatoFecha(log.timestamp)}
                       </button>
                     </td>
@@ -106,7 +106,7 @@ export default function Explorador() {
                     <td>{log.user_id}</td>
                     <td><a className="mono" href={`#/traza/${encodeURIComponent(log.correlation_id)}`}>{log.correlation_id}</a></td>
                   </tr>
-                  {abierto === log._id && (
+                  {abierto === log.id && (
                     <tr><td colSpan={6}><pre>{JSON.stringify(log.detail, null, 2)}</pre></td></tr>
                   )}
                 </Fragment>

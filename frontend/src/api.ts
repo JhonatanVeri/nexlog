@@ -2,7 +2,7 @@ export const TIPOS = ['AUTH', 'TRANSACTION', 'SECURITY', 'ERROR', 'AUDIT', 'ACCE
 export const SEVERIDADES = ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'] as const
 
 export interface Log {
-  _id: string
+  id: string
   type: string
   severity: string
   service: string
@@ -61,12 +61,18 @@ export class ApiError extends Error {
 
 // La clave de lectura vive solo en la pestaña: nunca se compila dentro del panel.
 const ALMACEN = 'nexlog.clave'
+export const SESION_CADUCADA = 'nexlog:sesion-caducada'
 export const claveGuardada = () => sessionStorage.getItem(ALMACEN)
 export const guardarClave = (clave: string) => sessionStorage.setItem(ALMACEN, clave)
 export const olvidarClave = () => sessionStorage.removeItem(ALMACEN)
 
 async function pedir(ruta: string, clave = claveGuardada() ?? '') {
   const res = await fetch(`/api/v1${ruta}`, { headers: { 'X-API-Key': clave } })
+  // La clave guardada dejó de valer: se vuelve a la pantalla de acceso
+  if (res.status === 401 && clave === claveGuardada()) {
+    olvidarClave()
+    window.dispatchEvent(new Event(SESION_CADUCADA))
+  }
   if (!res.ok) {
     const cuerpo = await res.json().catch(() => null)
     throw new ApiError(res.status, typeof cuerpo?.detail === 'string' ? cuerpo.detail : `Error ${res.status}`)

@@ -13,8 +13,10 @@ permiso, el acceso se niega: la API nunca queda abierta por olvido.
 import os
 import secrets
 
-from fastapi import HTTPException, Security
+from fastapi import HTTPException, Request, Security
 from fastapi.security import APIKeyHeader
+
+from app.limites import anotar, origen
 
 _header = APIKeyHeader(name="X-API-Key", auto_error=False)
 _VARIABLES = {
@@ -46,7 +48,7 @@ def require(permiso: str):
     Devuelve el nombre del servicio si la clave es de uno en particular, o None.
     """
 
-    def verificar(clave: str | None = Security(_header)) -> str | None:
+    def verificar(request: Request, clave: str | None = Security(_header)) -> str | None:
         if not clave:
             raise HTTPException(status_code=401, detail="Falta la cabecera X-API-Key")
 
@@ -54,13 +56,18 @@ def require(permiso: str):
             esperada = os.getenv(_VARIABLES[nombre], "")
             return bool(esperada) and secrets.compare_digest(clave.encode(), esperada.encode())
 
+        def aceptar(servicio):
+            anotar(f"clave:{clave}:{origen(request)}", "NEXLOG_RATE_LIMIT", 30000)
+            return servicio
+
         if coincide(permiso) or coincide("admin"):
-            return None
+            return aceptar(None)
         servicio = _servicio_de(clave)
         if servicio and permiso == "write":
-            return servicio
+            return aceptar(servicio)
         if servicio or any(coincide(otro) for otro in _VARIABLES):
             raise HTTPException(status_code=403, detail=f"La clave no tiene permiso de {permiso}")
+        anotar(f"fallo:{origen(request)}", "NEXLOG_FAILED_AUTH_LIMIT", 20)
         raise HTTPException(status_code=401, detail="Clave de API inválida")
 
     return verificar

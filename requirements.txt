@@ -3,9 +3,8 @@ uvicorn==0.58.0
 pymongo==4.20.3
 motor==3.7.1
 pydantic==2.14.4
-pytest==9.2.0
-pytest-asyncio==1.5.0
 httpx==0.29.0
 python-dotenv==1.2.5
-faker
-
+tzdata==2026.3
+# lo usa scripts/seed.py para cargar datos de demostración
+faker==40.1.2

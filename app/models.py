@@ -1,7 +1,9 @@
 # app/models.py
-from pydantic import BaseModel, Field
-from typing import Any, Literal, Optional
+import json
 from datetime import datetime, timedelta
+from typing import Annotated, Any, Literal, Optional
+
+from pydantic import AfterValidator, BaseModel, Field
 
 # ---------------------------------------------------------------------------
 # Política de retención por tipo — usada en POST para calcular expires_at
@@ -19,9 +21,39 @@ RETENTION: dict[str, timedelta] = {
 # Alias de tipos para reutilizar en modelos y routes
 # Tipos con valor probatorio: una vez escritos no se modifican ni se borran por API.
 INMUTABLES = ("AUDIT", "TRANSACTION")
+# Tampoco se tocan por API los de seguridad, aunque no van encadenados.
+PROTEGIDOS = (*INMUTABLES, "SECURITY")
 
 LogType = Literal["AUTH", "TRANSACTION", "SECURITY", "ERROR", "AUDIT", "ACCESS"]
 Severity = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+MAX_DETAIL_BYTES = 32 * 1024
+_ENTERO_MAXIMO = 2**63 - 1  # MongoDB no guarda enteros de más de 64 bits
+
+
+def _revisar(valor, nivel: int = 0) -> None:
+    if nivel > 20:
+        raise ValueError("detail tiene demasiados niveles")
+    if isinstance(valor, int) and not -_ENTERO_MAXIMO <= valor <= _ENTERO_MAXIMO:
+        raise ValueError("detail tiene un número demasiado grande")
+    if isinstance(valor, dict):
+        for clave, hijo in valor.items():
+            if "\x00" in clave:
+                raise ValueError("detail tiene un nombre de campo no válido")
+            _revisar(hijo, nivel + 1)
+    elif isinstance(valor, list):
+        for hijo in valor:
+            _revisar(hijo, nivel + 1)
+
+
+def _validar_detail(detail: dict) -> dict:
+    _revisar(detail)
+    if len(json.dumps(detail, ensure_ascii=False).encode("utf-8", "replace")) > MAX_DETAIL_BYTES:
+        raise ValueError(f"detail supera {MAX_DETAIL_BYTES // 1024} KB")
+    return detail
+
+
+Detail = Annotated[dict[str, Any], AfterValidator(_validar_detail)]
 
 
 # ---------------------------------------------------------------------------
@@ -33,22 +65,22 @@ Severity = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 class LogCreate(BaseModel):
     type: LogType
     severity: Severity
-    service: str
-    correlation_id: str
-    user_id: str
-    detail: dict[str, Any]  # flexible — MongoDB acepta cualquier objeto
+    service: str = Field(max_length=100)
+    correlation_id: str = Field(max_length=200)
+    user_id: str = Field(max_length=200)
+    detail: Detail  # objeto libre, con tope de tamaño
 
 
 # ---------------------------------------------------------------------------
 # LogResponse — lo que devuelve la API en GET y POST
-# El alias _id → id convierte el ObjectId de Mongo a string legible.
+# El ObjectId de Mongo se publica como texto en "id".
 # ---------------------------------------------------------------------------
 class LogBatch(BaseModel):
     logs: list[LogCreate] = Field(min_length=1, max_length=1000)
 
 
 class LogResponse(BaseModel):
-    id: str = Field(alias="_id", serialization_alias="id")
+    id: str
     type: str
     severity: str
     timestamp: datetime
@@ -65,4 +97,4 @@ class LogResponse(BaseModel):
 # ---------------------------------------------------------------------------
 class LogUpdate(BaseModel):
     severity: Optional[Severity] = None
-    detail:   Optional[dict[str, Any]] = None
+    detail:   Optional[Detail] = None

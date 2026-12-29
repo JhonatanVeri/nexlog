@@ -1,5 +1,5 @@
-import { lazy, Suspense, useState, type FormEvent } from 'react'
-import { claveGuardada, comprobarClave, guardarClave, olvidarClave } from './api'
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
+import { claveGuardada, comprobarClave, guardarClave, olvidarClave, SESION_CADUCADA } from './api'
 import Explorador from './pages/Explorador'
 import Traza from './pages/Traza'
 import Sistema from './pages/Sistema'
@@ -16,6 +16,12 @@ export default function App() {
   const [dentro, setDentro] = useState(() => claveGuardada() !== null)
   const [plegada, setPlegada] = useState(() => localStorage.getItem('barra') === 'plegada')
   const { seccion, parametro } = useHash()
+
+  useEffect(() => {
+    const salir = () => setDentro(false)
+    window.addEventListener(SESION_CADUCADA, salir)
+    return () => window.removeEventListener(SESION_CADUCADA, salir)
+  }, [])
 
   if (!dentro) return <Acceso alEntrar={() => setDentro(true)} />
 
@@ -87,15 +93,20 @@ function Marca() {
 function Acceso({ alEntrar }: { alEntrar: () => void }) {
   const [clave, setClave] = useState('')
   const [error, setError] = useState('')
+  const [entrando, setEntrando] = useState(false)
 
   async function entrar(e: FormEvent) {
     e.preventDefault()
+    if (entrando) return
+    setEntrando(true)
     try {
       await comprobarClave(clave)
       guardarClave(clave)
       alEntrar()
     } catch (err) {
       setError((err as Error).message)
+    } finally {
+      setEntrando(false)
     }
   }
 
@@ -110,7 +121,7 @@ function Acceso({ alEntrar }: { alEntrar: () => void }) {
           <input type="password" value={clave} onChange={(e) => setClave(e.target.value)} autoFocus required />
         </label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button type="submit" className="principal">Entrar</button>
+        <button type="submit" className="principal" disabled={entrando}>{entrando ? 'Comprobando…' : 'Entrar'}</button>
       </form>
     </div>
   )

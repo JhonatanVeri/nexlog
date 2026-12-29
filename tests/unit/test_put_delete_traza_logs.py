@@ -1,8 +1,15 @@
 # tests/unit/test_put_delete_traza_logs.py
-import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
-from bson import ObjectId
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from bson import ObjectId
+
+
+@pytest.fixture(autouse=True)
+def rastro():
+    with patch("app.routes.logs.dejar_rastro", AsyncMock()) as doble:
+        yield doble
 
 
 def fake_log_doc(severity: str = "INFO") -> dict:
@@ -30,6 +37,7 @@ async def test_put_log_exitoso_severity(client):
 
     with patch("app.routes.logs.get_collection") as mock_col:
         col = AsyncMock()
+        col.find_one.return_value = fake_log_doc()
         col.find_one_and_update.return_value = doc_actualizado
         mock_col.return_value = col
 
@@ -47,6 +55,7 @@ async def test_put_log_exitoso_detail(client):
 
     with patch("app.routes.logs.get_collection") as mock_col:
         col = AsyncMock()
+        col.find_one.return_value = fake_log_doc()
         col.find_one_and_update.return_value = doc_actualizado
         mock_col.return_value = col
 
@@ -96,6 +105,7 @@ async def test_delete_log_exitoso(client):
 
     with patch("app.routes.logs.get_collection") as mock_col:
         col = AsyncMock()
+        col.find_one.return_value = fake_log_doc()
         col.delete_one.return_value = MagicMock(deleted_count=1)
         mock_col.return_value = col
 
@@ -144,6 +154,7 @@ async def test_traza_devuelve_logs_ordenados(client):
         cursor_async = AsyncMock()
         cursor_async.to_list = AsyncMock(return_value=logs)
         col.find.return_value.sort.return_value = cursor_async
+        col.count_documents = AsyncMock(return_value=3)
         mock_col.return_value = col
 
         response = await client.get(f"/api/v1/logs/traza/{corr}")

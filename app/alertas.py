@@ -41,16 +41,23 @@ async def evaluar(col, minutos: int) -> list[dict]:
     return alertas
 
 
+def _sin_menciones(texto) -> str:
+    """Un nombre que venga de un log no debe notificar a un canal de Slack o Discord."""
+    texto = str(texto).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return texto.replace("@", "@\u200b")
+
+
 async def avisar(col, url: str, enviadas: set, minutos: int) -> set:
     """Envía las alertas que no estaban activas en la pasada anterior."""
     activas = await evaluar(col, minutos)
     claves = {(a["regla"], a["sujeto"]) for a in activas}
     nuevas = [a for a in activas if (a["regla"], a["sujeto"]) not in enviadas]
     if nuevas:
-        texto = "\n".join(f"NexLog: {a['regla']} {a['sujeto']} ({a['total']} eventos)" for a in nuevas)
+        texto = "\n".join(f"NexLog: {a['regla']} {_sin_menciones(a['sujeto'])} ({a['total']} eventos)" for a in nuevas)
         async with httpx.AsyncClient(timeout=10) as http:
             # "text" lo entiende Slack y "content" Discord.
-            (await http.post(url, json={"text": texto, "content": texto[:2000], "alertas": nuevas})).raise_for_status()
+            (await http.post(url, json={"text": texto, "content": texto[:2000], "alertas": nuevas,
+                                            "allowed_mentions": {"parse": []}})).raise_for_status()
     return claves
 
 

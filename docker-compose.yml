@@ -25,10 +25,12 @@ services:
     container_name: nexlog-api
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"  # sin TLS: solo desde este equipo
     environment:
       MONGO_URL: mongodb://nexlog:${MONGO_PASSWORD}@mongodb:27017/?authSource=admin
       DB_NAME: fintech_logs
+      NEXLOG_DOCS: ${NEXLOG_DOCS:-0}
+      NEXLOG_TIMEZONE: ${NEXLOG_TIMEZONE:-America/Bogota}
       NEXLOG_WRITE_KEY: ${NEXLOG_WRITE_KEY:-}
       NEXLOG_SERVICE_KEYS: ${NEXLOG_SERVICE_KEYS:-}
       NEXLOG_CHAIN_KEY: ${NEXLOG_CHAIN_KEY:?copia .env.example a .env}

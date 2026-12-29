@@ -33,7 +33,7 @@ docker compose up -d --build
 docker compose exec api python scripts/seed.py
 ```
 
-Abre <http://localhost:8000> y entra con tu `NEXLOG_READ_KEY`. La documentación interactiva de la API está en <http://localhost:8000/docs>.
+Abre <http://localhost:8000> y entra con tu `NEXLOG_READ_KEY`. La documentación interactiva de la API se activa con `NEXLOG_DOCS=1` en `.env` y queda en <http://localhost:8000/docs>.
 
 > Si ya habías levantado una versión anterior, el volumen de MongoDB se creó sin contraseña y la API no podrá autenticarse. `docker compose down -v` lo recrea, **borrando los datos que tenga**.
 

@@ -1,14 +1,16 @@
 import asyncio
 import logging
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
-from contextlib import asynccontextmanager
+
 from app.alertas import vigilar
 from app.cabeceras import cabeceras_de_seguridad
 from app.database import client, crear_indices, get_collection
+from app.limites import TopeDeCuerpo
 from app.routes.exportar import router as exportar_router
 from app.routes.logs import router
 from app.routes.sistema import router as sistema_router
@@ -40,8 +42,13 @@ app = FastAPI(
     ),
     version="1.0.0",
     lifespan=lifespan,
+    # La documentación interactiva solo se publica si se pide (NEXLOG_DOCS=1)
+    docs_url="/docs" if os.getenv("NEXLOG_DOCS") == "1" else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if os.getenv("NEXLOG_DOCS") == "1" else None,
 )
 
+app.add_middleware(TopeDeCuerpo)
 app.middleware("http")(cabeceras_de_seguridad)
 
 # Todos los endpoints bajo /api/v1

@@ -1,9 +1,11 @@
-import pytest
-from pymongo import MongoClient
-from bson import ObjectId
-from datetime import datetime, timezone, timedelta
+import os
+from datetime import datetime, timedelta, timezone
 
-MONGO_URL = "mongodb://localhost:27017"
+import pytest
+from bson import ObjectId
+from pymongo import MongoClient
+
+MONGO_URL = os.getenv("MONGO_URL", "mongodb://localhost:27017")
 DB_NAME = "fintech_logs_test"
 
 RETENTION = {

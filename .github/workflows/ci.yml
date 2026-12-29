@@ -17,7 +17,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Instalar dependencias
-        run: pip install -r requirements.txt pytest pytest-asyncio httpx
+        run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check app tests
       - name: Auditar dependencias
         run: pip install pip-audit && pip-audit -r requirements.txt
       - name: Correr tests unitarios
@@ -33,7 +35,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Instalar dependencias
-        run: pip install -r requirements.txt pytest pytest-asyncio httpx
+        run: pip install -r requirements-dev.txt
       - name: Levantar MongoDB
         run: |
           docker run -d --name mongodb \

@@ -1,13 +1,14 @@
 import os
-from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+
 from dotenv import load_dotenv
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
 load_dotenv()
 
 MONGO_URL = os.getenv("MONGO_URL", "mongodb://localhost:27017")
-DB_NAME = os.getenv("DB_NAME", "nexlog")
+DB_NAME = os.getenv("DB_NAME", "fintech_logs")
 
-client: AsyncIOMotorClient = AsyncIOMotorClient(MONGO_URL)
+client: AsyncIOMotorClient = AsyncIOMotorClient(MONGO_URL, tz_aware=True)  # fechas con zona (UTC)
 db: AsyncIOMotorDatabase = client[DB_NAME]
 
 
@@ -43,6 +44,10 @@ async def crear_indices():
         [("type", 1), ("timestamp", -1)],
         name="idx_type_timestamp",
     )
+
+    # Filtrar por servicio o severidad y ordenar por fecha
+    await col.create_index([("service", 1), ("timestamp", -1)], name="idx_service_timestamp")
+    await col.create_index([("severity", 1), ("timestamp", -1)], name="idx_severity_timestamp")
 
     await col.create_index(
         [("type", 1), ("seq", 1)],
