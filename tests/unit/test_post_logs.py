@@ -1,8 +1,9 @@
 # tests/unit/test_post_logs.py
-import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
-from bson import ObjectId
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from bson import ObjectId
 
 
 def _fake_doc(payload: dict, fake_id: ObjectId) -> dict:

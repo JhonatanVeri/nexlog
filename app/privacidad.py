@@ -65,3 +65,9 @@ def ocultar(valor, campo: str = ""):
             lambda m: _enmascarar(_solo_digitos(m.group())) if _luhn(_solo_digitos(m.group())) else m.group(), valor)
         valor = _CELULAR.sub(lambda m: _enmascarar(_solo_digitos(m.group())), valor)
     return valor
+
+
+def ocultar_referencia(valor: str) -> str:
+    """Para correlation_id: solo correo y celular; una corrida larga de dígitos suele ser un identificador."""
+    valor = _PATRONES[0].sub(lambda m: _enmascarar(m.group()), valor)
+    return _CELULAR.sub(lambda m: _enmascarar(_solo_digitos(m.group())), valor)

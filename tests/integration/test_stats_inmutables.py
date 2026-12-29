@@ -21,7 +21,7 @@ client_col: list = []
 
 @pytest_asyncio.fixture(loop_scope="function")
 async def client(monkeypatch):
-    mongo = AsyncIOMotorClient(os.getenv("MONGO_URL", "mongodb://localhost:27017"))
+    mongo = AsyncIOMotorClient(os.getenv("MONGO_URL", "mongodb://localhost:27017"), tz_aware=True)
     coleccion = mongo["nexlog_test_api"]["logs"]
     await coleccion.drop()
     monkeypatch.setattr("app.routes.logs.get_collection", lambda: coleccion)
@@ -46,7 +46,7 @@ def _log(tipo, severidad="INFO", servicio="pagos-service"):
 @pytest.mark.integration
 async def test_lote_estadisticas_e_inmutabilidad(client):
     vacio = (await client.get("/api/v1/stats")).json()
-    assert vacio["total"] == 0 and vacio["por_dia"] == []
+    assert vacio["total"] == 0 and len(vacio["por_dia"]) == 30
 
     lote = [_log("AUDIT"), _log("ERROR", "ERROR"), _log("ERROR", "CRITICAL", "auth-service")]
     assert (await client.post("/api/v1/logs/batch", json={"logs": lote})).json() == {"insertados": 3}
@@ -55,14 +55,14 @@ async def test_lote_estadisticas_e_inmutabilidad(client):
     assert stats["total"] == 3
     assert stats["por_tipo"][0] == {"nombre": "ERROR", "total": 2}
     assert {s["nombre"] for s in stats["errores_por_servicio"]} == {"pagos-service", "auth-service"}
-    assert stats["por_dia"][0]["errores"] == 2
+    assert stats["por_dia"][-1]["errores"] == 2
 
     logs = (await client.get("/api/v1/logs", params={"limit": 10})).json()["data"]
-    audit = next(l for l in logs if l["type"] == "AUDIT")
-    error = next(l for l in logs if l["type"] == "ERROR")
-    assert (await client.delete(f"/api/v1/logs/{audit['_id']}")).status_code == 403
-    assert (await client.delete(f"/api/v1/logs/{error['_id']}")).status_code == 204
-    assert (await client.get("/api/v1/logs")).json()["total"] == 2
+    audit = next(d for d in logs if d["type"] == "AUDIT")
+    error = next(d for d in logs if d["type"] == "ERROR")
+    assert (await client.delete(f"/api/v1/logs/{audit['id']}")).status_code == 403
+    assert (await client.delete(f"/api/v1/logs/{error['id']}")).status_code == 204
+    assert (await client.get("/api/v1/logs")).json()["total"] == 3  # el borrado queda auditado
 
 
 @pytest.mark.integration
@@ -196,3 +196,35 @@ async def test_evento_falsificado_sin_sello(client):
     await anclar(coleccion)                      # volver a anclar no lo legitima
     estado = await _estado_audit(client)
     assert not estado["integra"] and estado["sin_sello"] == 2 and "1 evento" in estado["problema"]
+
+
+@pytest.mark.integration
+async def test_un_cambio_de_administrador_deja_rastro_y_security_no_se_toca(client):
+    for log in (_log("ERROR", "ERROR"), _log("SECURITY")):
+        assert (await client.post("/api/v1/logs", json=log)).status_code == 201
+    data = (await client.get("/api/v1/logs")).json()["data"]
+    ids = {d["type"]: d["id"] for d in data}
+
+    assert (await client.delete(f"/api/v1/logs/{ids['SECURITY']}")).status_code == 403
+    assert (await client.delete(f"/api/v1/logs/{ids['ERROR']}")).status_code == 204
+    auditoria = (await client.get("/api/v1/logs", params={"type": "AUDIT"})).json()["data"]
+    assert [a["detail"]["accion"] for a in auditoria] == ["borrar"]
+    assert (await client.get("/api/v1/auditoria/verificar")).json()["integra"]
+
+
+@pytest.mark.integration
+async def test_identificadores_sensibles_trazas_con_barra_y_fechas_con_zona(client):
+    log = {**_log("AUTH"), "user_id": "3001234567", "correlation_id": "op/2026/1"}
+    creado = (await client.post("/api/v1/logs", json=log)).json()
+    assert creado["user_id"] == "****4567"
+    assert creado["timestamp"].endswith(("Z", "+00:00"))
+    assert (await client.get("/api/v1/logs", params={"user_id": "3001234567"})).json()["total"] == 1
+    traza = await client.get("/api/v1/logs/traza/op%2F2026%2F1")
+    assert traza.status_code == 200 and traza.json()["total_eventos"] == 1
+
+
+@pytest.mark.integration
+async def test_un_lote_con_un_numero_enorme_no_guarda_nada(client):
+    lote = [_log("ERROR"), {**_log("AUDIT"), "detail": {"monto": 2**70}}]
+    assert (await client.post("/api/v1/logs/batch", json={"logs": lote})).status_code == 422
+    assert (await client.get("/api/v1/logs")).json()["total"] == 0

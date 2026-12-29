@@ -1,8 +1,9 @@
 # tests/unit/test_get_logs.py
-import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
-from bson import ObjectId
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from bson import ObjectId
 
 
 def fake_log(tipo: str = "AUTH", service: str = "auth-service") -> dict:

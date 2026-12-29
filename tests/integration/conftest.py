@@ -1,6 +1,8 @@
-import pytest
 import os
+
+import pytest
 from pymongo import MongoClient
+
 
 @pytest.fixture(scope="session")
 def mongo_client():

@@ -102,7 +102,7 @@ function Cifras({ datos }: { datos: Stats }) {
       <Cifra icono="porcentaje" titulo="Tasa de error"
         valor={`${tasa.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %`}
         nota="de todos los eventos"
-        serie={datos.por_dia.map((d) => d.errores / d.total)} color="var(--serie-2)" />
+        serie={datos.por_dia.map((d) => (d.total ? d.errores / d.total : 0))} color="var(--serie-2)" />
       <Cifra icono="escudo" titulo="Eventos de seguridad" valor={numero(de(datos.por_tipo, 'SECURITY'))}
         nota="detectados por antifraude" />
     </div>

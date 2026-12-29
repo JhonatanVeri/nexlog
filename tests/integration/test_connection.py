@@ -1,6 +1,6 @@
+
 import pytest
-import os
-from pymongo import MongoClient
+
 
 @pytest.mark.integration
 def test_mongodb_connection(mongo_client):

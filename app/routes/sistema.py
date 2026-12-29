@@ -24,7 +24,10 @@ async def estado():
 
     hace_un_dia = datetime.now(timezone.utc) - timedelta(days=1)
     reciente = {"$gte": ["$timestamp", hace_un_dia]}
+    hace_una_semana = datetime.now(timezone.utc) - timedelta(days=7)
     servicios = await col.aggregate([
+        # Solo la última semana: recorrer toda la colección cada 30 s no escala
+        {"$match": {"timestamp": {"$gte": hace_una_semana}}},
         {"$group": {
             "_id": "$service",
             "ultimo": {"$max": "$timestamp"},
