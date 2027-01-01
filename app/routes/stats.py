@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 
+from app import cache
 from app.database import get_collection
 from app.security import require
 
@@ -51,7 +52,10 @@ async def estadisticas(days: int = Query(30, ge=1, le=365, description="Ventana 
             ],
         }},
     ]
-    facetas = (await get_collection().aggregate(pipeline).to_list(length=1))[0]
+    async def agregar():
+        return (await get_collection().aggregate(pipeline).to_list(length=1))[0]
+
+    facetas = await cache.recordar(f"stats:{zona}:{desde.date()}:{days}", agregar)
 
     def pares(filas):
         return [{"nombre": f["_id"], "total": f["total"]} for f in filas]

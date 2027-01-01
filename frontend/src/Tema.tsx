@@ -29,7 +29,7 @@ export default function BotonTema() {
       }}
     >
       <Icono nombre={otro === 'oscuro' ? 'luna' : 'sol'} />
-      <span>Modo {otro}</span>
+      <span className="texto">Modo {otro}</span>
     </button>
   )
 }

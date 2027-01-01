@@ -38,7 +38,7 @@ export default function App() {
           ] as const).map(([ruta, nombre]) => (
             <a key={ruta} href={`#/${ruta}`} title={nombre} aria-current={seccion === ruta ? 'page' : undefined}>
               <Icono nombre={ruta} />
-              {nombre}
+              <span className="texto">{nombre}</span>
             </a>
           ))}
         </nav>
@@ -52,7 +52,7 @@ export default function App() {
           }}
         >
           <Icono nombre="barra" />
-          Contraer barra
+          <span className="texto">Contraer barra</span>
         </button>
         <BotonTema />
         <button
@@ -63,7 +63,7 @@ export default function App() {
           }}
         >
           <Icono nombre="salir" />
-          Salir
+          <span className="texto">Salir</span>
         </button>
       </aside>
       <main>
@@ -85,7 +85,7 @@ function Marca() {
   return (
     <div className="marca">
       <span><Icono nombre="pulso" /></span>
-      NexLog
+      <b className="texto">NexLog</b>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { exportarLogs, formatoFecha, limiteDelDia, listarLogs, SEVERIDADES, TIPOS } from '../api'
 import { useDatos } from '../useDatos'
 import { reemplazarConsulta, useHash } from '../useHash'
@@ -15,9 +15,16 @@ export default function Explorador() {
   const pagina = Math.max(0, (Number(q.get('pagina')) || 1) - 1)
   const [aviso, setAviso] = useState('')
   const [abierto, setAbierto] = useState('')
+  // Cursores de las páginas ya vistas con estos filtros. Al recargar se usa el salto.
+  const cursores = useRef({ filtros: '', de: new Map<number, string>() })
+  const huella = JSON.stringify(filtros)
   const { datos, error, cargando } = useDatos(
-    () => {
-      return listarLogs(paraLaApi(filtros), pagina * POR_PAGINA, POR_PAGINA)
+    async () => {
+      if (cursores.current.filtros !== huella) cursores.current = { filtros: huella, de: new Map() }
+      const { de } = cursores.current
+      const r = await listarLogs(paraLaApi(filtros), pagina * POR_PAGINA, POR_PAGINA, de.get(pagina))
+      if (r.siguiente) de.set(pagina + 1, r.siguiente)
+      return r
     },
     JSON.stringify([filtros, pagina]),
   )
