@@ -102,9 +102,10 @@ export const obtenerAlertas = (minutes: number) => get<{ alertas: Alerta[] }>(`/
 export const verificarAuditoria = () => get<{ integra: boolean; cadenas: Cadena[] }>('/auditoria/verificar')
 export const obtenerTraza = (id: string) =>
   get<{ total_eventos: number; flujo: Log[] }>(`/logs/traza/${encodeURIComponent(id)}`)
-export const listarLogs = (filtros: Record<string, string>, skip: number, limit: number) => {
-  const q = consultar(filtros, { skip: String(skip), limit: String(limit) })
-  return get<{ total: number; data: Log[] }>(`/logs?${q}`)
+export const listarLogs = (filtros: Record<string, string>, skip: number, limit: number, cursor?: string) => {
+  // Con cursor la API no tiene que recorrer las páginas anteriores
+  const q = consultar(filtros, cursor ? { cursor, limit: String(limit) } : { skip: String(skip), limit: String(limit) })
+  return get<{ total: number; siguiente?: string | null; data: Log[] }>(`/logs?${q}`)
 }
 
 /** Convierte un día elegido en la zona local al instante UTC de su inicio o su fin. */

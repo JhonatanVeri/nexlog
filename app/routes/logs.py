@@ -1,7 +1,10 @@
 # app/routes/logs.py
+from datetime import datetime, timezone
+
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app import cache
 from app.database import get_collection
 from app.filtros import filtro_logs
 from app.models import PROTEGIDOS, LogBatch, LogCreate, LogResponse, LogUpdate
@@ -117,23 +120,44 @@ async def crear_log(log: LogCreate, duenio: str | None = Depends(require("write"
 # Sin filtros devuelve todos los logs (paginados).
 # Límite máximo: 100 docs por página para proteger la API.
 # ---------------------------------------------------------------------------
+def crear_cursor(doc: dict) -> str:
+    """Dónde terminó la página: fecha en milisegundos e id, que desempata."""
+    return f"{round(doc['timestamp'].timestamp() * 1000)}_{doc['_id']}"
+
+
+def despues_de(cursor: str) -> dict:
+    try:
+        milisegundos, oid = cursor.split("_")
+        fecha = datetime.fromtimestamp(int(milisegundos) / 1000, timezone.utc)
+        ultimo = ObjectId(oid)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Cursor inválido") from None
+    return {"$or": [{"timestamp": {"$lt": fecha}}, {"timestamp": fecha, "_id": {"$lt": ultimo}}]}
+
+
 @router.get("/logs", dependencies=[Depends(require("read"))])
 async def listar_logs(
     query: dict = Depends(filtro_logs),
     limit: int  = Query(20, ge=1, le=100, description="Documentos por página (máx 100)"),
-    skip:  int  = Query(0, ge=0,         description="Documentos a saltar para paginación"),
+    skip:  int  = Query(0, ge=0, le=100_000, description="Documentos a saltar para paginación"),
+    cursor: str | None = Query(None, description="El campo siguiente de la página anterior"),
 ):
     col = get_collection()
 
-    total = await col.count_documents(query)
-    cursor = col.find(query).sort("timestamp", -1).skip(skip).limit(limit)
-    logs = await cursor.to_list(length=limit)
+    total = await cache.recordar(f"total:{query}", lambda: col.count_documents(query))
+    # Con cursor se salta directo por el índice, sin recorrer las páginas anteriores
+    filtro = {"$and": [query, despues_de(cursor)]} if cursor else query
+    consulta = col.find(filtro).sort([("timestamp", -1), ("_id", -1)])
+    # Se pide uno de más para saber si queda otra página
+    logs = await consulta.skip(0 if cursor else skip).limit(limit + 1).to_list(length=limit + 1)
+    siguiente = crear_cursor(logs[limit - 1]) if len(logs) > limit else None
 
     return {
         "total": total,
         "skip":  skip,
         "limit": limit,
-        "data":  [serialize_log(log) for log in logs],
+        "siguiente": siguiente,
+        "data":  [serialize_log(log) for log in logs[:limit]],
     }
 
 
@@ -184,6 +208,7 @@ async def actualizar_log(log_id: str, update: LogUpdate):
 
     if not resultado:
         raise HTTPException(status_code=404, detail=f"Log {log_id} no encontrado")
+    cache.olvidar()
 
     return LogResponse(**serialize_log(resultado))
 
@@ -200,3 +225,4 @@ async def eliminar_log(log_id: str):
 
     await dejar_rastro(col, "borrar", await buscar_modificable(col, object_id, log_id), [])
     await col.delete_one({"_id": object_id, "type": {"$nin": list(PROTEGIDOS)}})
+    cache.olvidar()

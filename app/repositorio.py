@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from pymongo.errors import BulkWriteError, DuplicateKeyError
 
+from app import cache
 from app.cadena import avanzar, contenido_valido, punta_valida, puntas_de, sellar
 from app.models import INMUTABLES, RETENTION, LogCreate
 from app.privacidad import ocultar, ocultar_referencia
@@ -87,6 +88,7 @@ async def _insertar_sellados(col, tipo: str, docs: list[dict]):
 async def insertar(col, log: LogCreate):
     """Guarda un evento y devuelve el resultado de MongoDB."""
     doc = documento_de(log, datetime.now(timezone.utc))
+    cache.olvidar()
     if log.type in INMUTABLES:
         return await _insertar_sellados(col, log.type, [doc])
     return await col.insert_one(doc)
@@ -102,4 +104,5 @@ async def insertar_lote(col, logs: list[LogCreate]) -> int:
         docs = [documento_de(log, ahora) for log in logs if log.type == tipo]
         if docs:
             await _insertar_sellados(col, tipo, docs)
+    cache.olvidar()
     return len(logs)

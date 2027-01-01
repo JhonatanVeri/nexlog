@@ -45,7 +45,10 @@ h2 { font-size: 14px; font-weight: 600; margin: 0; }
 p { margin: 0; }
 a { color: var(--serie-1); text-decoration: none; }
 a:hover { text-decoration: underline; }
-.icono { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* Trazo a la par del asta de Inter: 1,5 px con texto 500 y 1,75 px con 600 o más. */
+.icono * { vector-effect: non-scaling-stroke; }
+.marca .icono, h1 .icono, h2 .icono, button.principal .icono { stroke-width: 1.75px; }
+.icono { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
 
 input, select, button { font: inherit; color: var(--texto); background: var(--superficie); border: 1px solid var(--borde); border-radius: 8px; padding: 7px 12px; }
 input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--serie-1); outline-offset: 2px; }
@@ -57,16 +60,21 @@ label { display: flex; flex-direction: column; gap: 5px; color: var(--texto-2); 
 label input, label select { font-size: 13px; font-weight: 400; }
 .oculta { font-size: 0; gap: 0; }
 
+/* Todo el menú sale de un solo número: 1 abierto, 0 plegado. */
+@property --abre { syntax: "<number>"; inherits: true; initial-value: 1; }
 .marco { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; background: linear-gradient(to right, var(--barra) 219px, var(--borde) 219px 220px, transparent 220px); }
 aside { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 28px; padding: 22px 14px; background: var(--barra); color: var(--barra-texto); border-right: 1px solid var(--borde); }
-.marca { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; padding: 0 8px; }
-.marca span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, #338ced, #6a4ce2); color: #fff; }
+.marca { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; padding: 0 4px; }
+.marca span:not(.texto) { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, #338ced, #6a4ce2); color: #fff; }
 aside .marca { color: var(--barra-marca); }
 nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
 nav a, .salir, .plegar, aside .tema { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; color: var(--barra-texto); font-weight: 500; }
 nav a:hover, .salir:hover, .plegar:hover, aside .tema:hover { background: var(--barra-hover); color: var(--barra-marca); text-decoration: none; }
 nav a[aria-current] { background: var(--barra-activo); color: var(--barra-activo-texto); }
 .salir, .plegar, aside .tema { background: none; border: 0; }
+/* El icono pesa menos que su texto; plegado es lo único que queda y recupera el brillo. */
+nav a .icono, .salir .icono, .plegar .icono, aside .tema .icono { opacity: calc(1 - var(--abre) * 0.4); transition: opacity 150ms; }
+nav a:hover .icono, nav a[aria-current] .icono, .salir:hover .icono, .plegar:hover .icono, aside .tema:hover .icono { opacity: calc(1 - var(--abre) * 0.15); }
 .acciones { display: flex; gap: 8px; }
 .cifras.separada { margin-bottom: 16px; }
 .fallo { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
@@ -83,10 +91,12 @@ nav a[aria-current] { background: var(--barra-activo); color: var(--barra-activo
 main .encabezado { padding-right: 52px; }
 
 @media (min-width: 761px) {
-  .marco.plegada { grid-template-columns: 68px minmax(0, 1fr); background: linear-gradient(to right, var(--barra) 67px, var(--borde) 67px 68px, transparent 68px); }
-  .plegada aside { padding-inline: 10px; }
-  .plegada aside .marca, .plegada nav a, .plegada .salir, .plegada .plegar, .plegada aside .tema { font-size: 0; gap: 0; justify-content: center; }
-  .plegada aside .marca { padding: 0; }
+  .marco { --col: calc(68px + var(--abre) * 152px); grid-template-columns: var(--col) minmax(0, 1fr); background: linear-gradient(to right, var(--barra) calc(var(--col) - 1px), var(--borde) calc(var(--col) - 1px) var(--col), transparent var(--col)); transition: --abre 240ms ease; }
+  .marco.plegada { --abre: 0; }
+  aside { overflow: hidden; white-space: nowrap; }
+  nav a, .salir, .plegar, aside .tema { overflow: hidden; flex: none; }
+  aside .texto { opacity: var(--abre); }
+  .plegar .icono { rotate: calc((1 - var(--abre)) * 180deg); }
 }
 .portada .tema { position: absolute; top: 16px; right: 16px; display: flex; align-items: center; gap: 8px; }
 main { width: 100%; max-width: 1240px; margin: 0 auto; padding: 28px 32px 48px; }
@@ -178,7 +188,7 @@ pre { margin: 8px 0 0; font: 12px/1.6 ui-monospace, Consolas, monospace; white-s
 .error { color: var(--serie-2); }
 
 @media (max-width: 760px) {
-  .marco { display: block; background: none; }
+  .marco { --abre: 0; display: block; background: none; }
   aside .marca { display: none; }
   nav { justify-content: space-between; }
   .plegar { display: none !important; }
